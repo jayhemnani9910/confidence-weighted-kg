@@ -31,9 +31,13 @@ def main() -> None:
     add_ptrue(llm, triples, passages_by_id)
 
     out = DATA / "triples_raw.jsonl"
-    with out.open("w") as f:
+    # Write via a temp file and rename, so a crash part way through leaves any
+    # previous good run intact instead of a truncated file that still parses.
+    tmp = out.with_suffix(".jsonl.tmp")
+    with tmp.open("w") as f:
         for t in triples:
             f.write(json.dumps(t.to_dict()) + "\n")
+    tmp.replace(out)
     print(f"wrote {len(triples)} scored triples -> {out}")
 
 
