@@ -55,5 +55,5 @@ experiments/20_make_labeling_sheet.py  triples -> labeling CSV (CPU)
 experiments/30_score_crux.py       labeled CSV -> go/no-go verdict (CPU)
 ```
 
-The CPU logic is self-testing: `python src/extract.py` and the modules under
+The CPU logic is self-testing: `python -m src.extract` and the modules under
 `src/` run without a GPU.
