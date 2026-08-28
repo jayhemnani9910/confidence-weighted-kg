@@ -31,7 +31,7 @@ CANDIDATE_SIGNALS = {
 
 def main() -> None:
     df = pd.read_csv(DATA / "to_label.csv")
-    df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1"})].copy()
+    df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1", "0.0", "1.0"})].copy()
     if df.empty:
         sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
     labels = df["label"].astype(int).to_numpy()
