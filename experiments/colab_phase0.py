@@ -1,0 +1,213 @@
+"""Phase 0 extraction on a free GPU (Colab/Kaggle T4), self-contained.
+
+Uses HuggingFace transformers (not vLLM) so it runs on Colab's preinstalled,
+working CUDA instead of fighting vLLM's CUDA-version wheels. Model is
+Qwen2.5-3B-Instruct in fp16 (~6GB, comfortable on a 16GB T4, no quantization
+libraries needed).
+
+In a fresh Colab/Kaggle cell (GPU runtime on). If you just hit a vLLM/CUDA
+error, do Runtime -> Factory reset runtime first to get a clean environment:
+    !pip install -q -U transformers accelerate datasets pandas
+    # upload this file, then:
+    !python colab_phase0.py --n_passages 40
+
+Produces `to_label.csv`. Download it and send it back for labeling, then score
+locally with `experiments/30_score_crux.py`.
+
+The confidence math and parsing mirror src/confidence.py and src/extract.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import re
+
+DEFAULT_MODEL = "Qwen/Qwen2.5-3B-Instruct"
+
+EXTRACTION_SYSTEM = (
+    "You extract factual knowledge-graph triples from a passage. "
+    "Output one triple per line in exactly this format:\n"
+    "subject | relation | object\n"
+    "Separate the three fields with the pipe character | . Keep entities short and "
+    "literal to the passage. Output only triples: no commentary, no numbering, no headers."
+)
+EXTRACTION_USER = (
+    "Example output:\n"
+    "Marie Curie | born in | Warsaw\n"
+    "Marie Curie | won | Nobel Prize in Physics\n\n"
+    "Passage:\n{passage}\n\nTriples:"
+)
+PTRUE_SYSTEM = (
+    "You judge whether a single knowledge-graph triple is correct according to a "
+    "passage. Answer with exactly one word: Yes or No."
+)
+PTRUE_USER = (
+    "Passage:\n{passage}\n\nTriple: {subject} | {relation} | {object}\n"
+    "Is this triple correct according to the passage? Answer Yes or No:"
+)
+
+
+def align_span_logprobs(token_texts, token_logprobs, target, search_from_char=0):
+    if not token_texts or not target:
+        return None
+    starts, pos = [], 0
+    for piece in token_texts:
+        starts.append(pos)
+        pos += len(piece)
+    full = "".join(token_texts)
+    idx = full.find(target, search_from_char)
+    if idx < 0:
+        return None
+    start_char, end_char = idx, idx + len(target)
+    out = []
+    for i, piece in enumerate(token_texts):
+        ts = starts[i]
+        if ts + len(piece) > start_char and ts < end_char:
+            out.append(token_logprobs[i])
+    return out or None
+
+
+def confidence(logprobs, method="mean"):
+    if not logprobs:
+        return 0.0
+    if method == "mean":
+        return math.exp(sum(logprobs) / len(logprobs))
+    if method == "min":
+        return math.exp(min(logprobs))
+    raise ValueError(method)
+
+
+def parse_and_score(token_texts, token_logprobs, passage_id=None):
+    full = "".join(token_texts)
+    triples, cursor = [], 0
+    for line in full.splitlines(keepends=True):
+        n = len(line)
+        # Drop a leading list marker ("- ", "* ", "1. ", "2) ") if present.
+        bare = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line.strip())
+        if "|" not in bare:
+            cursor += n
+            continue
+        parts = [p.strip() for p in bare.split("|") if p.strip()]
+        if len(parts) < 3:
+            cursor += n
+            continue
+        span = align_span_logprobs(token_texts, token_logprobs, bare, cursor)
+        cursor += n
+        if not span:
+            continue
+        triples.append({
+            "subject": parts[0], "relation": parts[1], "object": parts[2],
+            "conf_mean": confidence(span, "mean"), "conf_min": confidence(span, "min"),
+            "p_true": None, "passage_id": passage_id,
+        })
+    return triples
+
+
+def incremental_pieces(tok, ids):
+    """Per-token string contributions whose concatenation equals the decoded text.
+    Robust to byte-level BPE: we decode cumulatively and take the new suffix."""
+    pieces, prev = [], ""
+    for i in range(len(ids)):
+        cur = tok.decode(ids[: i + 1], skip_special_tokens=True)
+        if cur.startswith(prev):
+            pieces.append(cur[len(prev):])
+        else:  # rare non-monotonic case
+            pieces.append(tok.decode([ids[i]], skip_special_tokens=True))
+        prev = cur
+    return pieces
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n_passages", type=int, default=60)
+    ap.add_argument("--per_title", type=int, default=2,
+                    help="max passages per Wikipedia article, for domain diversity")
+    ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--out", default="to_label.csv")
+    args = ap.parse_args()
+
+    import pandas as pd
+    import torch
+    from datasets import load_dataset
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    # 1. sample passages across many DIFFERENT Wikipedia articles for domain
+    #    diversity. SQuAD groups questions by article title and repeats each
+    #    context; dedupe by text and cap how many we take per title.
+    ds = load_dataset("rajpurkar/squad", split="validation", streaming=True)
+    passages, seen, per_title = {}, set(), {}
+    for ex in ds:
+        ctx = ex["context"].strip()
+        title = ex.get("title", "")
+        if not ctx or ctx in seen or per_title.get(title, 0) >= args.per_title:
+            continue
+        seen.add(ctx)
+        per_title[title] = per_title.get(title, 0) + 1
+        passages[ex["id"]] = ctx
+        if len(passages) >= args.n_passages:
+            break
+    print(f"{len(passages)} passages across {len(per_title)} articles")
+
+    tok = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model, dtype=torch.float16).to("cuda").eval()
+
+    yes_ids = sorted({tok.encode(w, add_special_tokens=False)[0]
+                      for w in [" Yes", "Yes", " yes", "yes"]
+                      if tok.encode(w, add_special_tokens=False)})
+    yes_ids_t = torch.tensor(yes_ids, device="cuda")
+
+    def prompt_enc(system, user):
+        # Render the chat template to text, then tokenize explicitly. Returns a
+        # BatchEncoding (input_ids + attention_mask) that unpacks into generate().
+        text = tok.apply_chat_template(
+            [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            add_generation_prompt=True, tokenize=False)
+        return tok(text, return_tensors="pt", add_special_tokens=False).to("cuda")
+
+    # 2. extract triples with logprob confidence
+    rows = []
+    for i, (pid, text) in enumerate(passages.items()):
+        enc = prompt_enc(EXTRACTION_SYSTEM, EXTRACTION_USER.format(passage=text))
+        with torch.no_grad():
+            out = model.generate(**enc, max_new_tokens=512, do_sample=False,
+                                  output_scores=True, return_dict_in_generate=True,
+                                  pad_token_id=tok.eos_token_id)
+        gen_ids = out.sequences[0, enc.input_ids.shape[1]:].tolist()
+        scores = model.compute_transition_scores(
+            out.sequences, out.scores, normalize_logits=True)[0].tolist()
+        texts = incremental_pieces(tok, gen_ids)
+        if i == 0:
+            print("---- sample raw generation (passage 0) ----")
+            print("".join(texts)[:600])
+            print("---- end sample ----")
+        n = min(len(texts), len(scores))
+        for t in parse_and_score(texts[:n], scores[:n], pid):
+            t["passage_text"] = text
+            rows.append(t)
+    print(f"{len(rows)} triples extracted")
+
+    # 3. P(True) self-evaluation (one forward pass per triple)
+    for t in rows:
+        enc = prompt_enc(PTRUE_SYSTEM, PTRUE_USER.format(
+            passage=t["passage_text"], subject=t["subject"],
+            relation=t["relation"], object=t["object"]))
+        with torch.no_grad():
+            logits = model(**enc).logits[0, -1]
+        probs = torch.softmax(logits.float(), dim=-1)
+        t["p_true"] = float(probs[yes_ids_t].sum())
+
+    # 4. write the labeling sheet (label column left blank)
+    df = pd.DataFrame([{
+        "label": "", "subject": t["subject"], "relation": t["relation"],
+        "object": t["object"], "conf_mean": t["conf_mean"], "conf_min": t["conf_min"],
+        "p_true": t["p_true"], "passage_id": t["passage_id"],
+        "passage_text": t["passage_text"],
+    } for t in rows])
+    df.to_csv(args.out, index=False)
+    print(f"wrote {len(df)} rows -> {args.out}")
+
+
+if __name__ == "__main__":
+    main()

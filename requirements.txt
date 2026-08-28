@@ -1,0 +1,16 @@
+# Core (Phase 0 crux: confidence math + metrics). CPU-only, no GPU needed.
+numpy
+scikit-learn
+pandas
+
+# Extraction step (GPU: Kaggle/Colab T4). Heavy; install on the GPU runtime.
+# vllm
+# torch
+# transformers
+# datasets
+
+# Later phases
+# networkx
+# netcal
+# sentence-transformers
+# matplotlib

@@ -1,0 +1,59 @@
+# Confidence-Weighted Knowledge Graph (local-LLM logprobs)
+
+Use a local open-weight model's token logprobs, captured while it extracts each
+knowledge-graph triple, as the confidence weight on that edge. Let contradictory
+facts coexist as weighted alternatives instead of deleting one, and gate
+multi-hop retrieval to abstain when no confident subgraph supports an answer.
+
+See `SPEC.md` for the full design, the honest novelty framing, and the plan.
+
+## Phase 0: does the signal even exist? (current focus)
+
+Before building the pipeline, we check whether the model's extraction logprobs
+actually predict whether a triple is correct. The gate (from `SPEC.md`):
+
+- AUROC >= 0.70 -> GO, the signal is real
+- 0.60 to 0.70 -> MARGINAL
+- < 0.60 -> NO-GO, pivot the confidence source or report the negative result
+
+### Run flow
+
+1. CPU, local: build a small passage sample.
+   ```
+   pip install -r requirements.txt        # numpy scikit-learn pandas (+ datasets)
+   python experiments/00_prepare_sample.py
+   ```
+2. GPU, Kaggle/Colab T4: extract triples with logprob confidence + P(True).
+   ```
+   pip install vllm datasets
+   python experiments/10_run_extraction_gpu.py
+   ```
+   (Default model: `Qwen/Qwen2.5-7B-Instruct-AWQ`, ~4.5GB, fits a 16GB T4.)
+3. CPU, local: make the labeling sheet.
+   ```
+   python experiments/20_make_labeling_sheet.py
+   ```
+4. Human: open `data/to_label.csv`, fill the `label` column with `1` (triple is
+   correct per its passage) or `0` (incorrect) for ~150-200 rows, save.
+5. CPU, local: score the gate.
+   ```
+   python experiments/30_score_crux.py
+   ```
+
+The verdict tells us whether to proceed to Phase 1 (the full graph pipeline).
+
+## Layout
+
+```
+SPEC.md                       full design + plan
+src/confidence.py             token logprobs -> [0,1] triple confidence
+src/metrics.py                AUROC / ECE / Brier / risk-coverage (AURC) + gate
+src/extract.py                vLLM extraction with logprob capture (parser is CPU-testable)
+experiments/00_prepare_sample.py   build passage sample (CPU)
+experiments/10_run_extraction_gpu.py  extract triples (GPU)
+experiments/20_make_labeling_sheet.py  triples -> labeling CSV (CPU)
+experiments/30_score_crux.py       labeled CSV -> go/no-go verdict (CPU)
+```
+
+The CPU logic is self-testing: `python src/extract.py` and the modules under
+`src/` run without a GPU.

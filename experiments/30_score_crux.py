@@ -1,0 +1,65 @@
+"""Phase 0, step 4 (CPU): the go/no-go gate.
+
+Reads the labeled CSV and reports, for each confidence signal, how well it
+separates correct from incorrect triples (AUROC) and how calibrated it is
+(ECE, Brier, AURC). Prints the verdict from SPEC.md:
+  AUROC >= 0.70 -> GO; 0.60-0.70 -> MARGINAL; < 0.60 -> NO-GO.
+
+Output: prints a table + verdict, saves data/crux_result.json
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+DATA = ROOT / "data"
+
+from src.metrics import crux_report
+
+CANDIDATE_SIGNALS = {
+    "mean_logprob": "conf_mean",
+    "min_logprob": "conf_min",
+    "p_true": "p_true",
+}
+
+
+def main() -> None:
+    df = pd.read_csv(DATA / "to_label.csv")
+    df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1"})].copy()
+    if df.empty:
+        sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
+    labels = df["label"].astype(int).to_numpy()
+
+    signals = {}
+    for name, col in CANDIDATE_SIGNALS.items():
+        if col in df and df[col].notna().any():
+            # Fill any missing confidences with 0 (treated as least confident).
+            signals[name] = df[col].fillna(0.0).to_numpy()
+
+    report = crux_report(signals, labels)
+
+    print(f"\nlabeled triples: {report['n']}   "
+          f"correct rate: {report['base_rate_correct']:.2f}\n")
+    print(f"{'signal':14s} {'AUROC':>7s} {'ECE':>7s} {'Brier':>7s} {'AURC':>7s}")
+    print("-" * 46)
+    for name, m in report["per_signal"].items():
+        print(f"{name:14s} {m['auroc']:7.3f} {m['ece']:7.3f} "
+              f"{m['brier']:7.3f} {m['aurc']:7.3f}")
+    print("-" * 46)
+    print(f"best signal: {report['best_signal']}  "
+          f"(AUROC {report['best_auroc']:.3f})")
+    print(f"VERDICT: {report['verdict']}\n")
+
+    out = DATA / "crux_result.json"
+    out.write_text(json.dumps(report, indent=2))
+    print(f"saved -> {out}")
+
+
+if __name__ == "__main__":
+    main()
