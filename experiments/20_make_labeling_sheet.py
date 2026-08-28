@@ -40,6 +40,12 @@ def main() -> None:
         })
     df = pd.DataFrame(rows)
     out = DATA / "to_label.csv"
+    if out.exists():
+        existing = pd.read_csv(out, dtype=str)
+        if existing["label"].fillna("").str.strip().ne("").any():
+            sys.exit(f"{out} already has labels in it. Refusing to overwrite and lose "
+                      "hand-applied work. Move or rename the existing file first if you "
+                      "really want a fresh sheet.")
     df.to_csv(out, index=False)
     print(f"wrote {len(df)} rows -> {out}")
     print("Open it, fill the `label` column with 1/0 for ~150-200 rows, save, "
