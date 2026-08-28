@@ -1,6 +1,6 @@
 """Phase 0, step 1 (CPU): assemble a small passage sample to extract triples from.
 
-Pulls a handful of passages from HotpotQA's distractor validation split. Falls
+Pulls a handful of passages from SQuAD's validation split. Falls
 back to a tiny bundled sample if `datasets` or the network is unavailable, so the
 pipeline is always runnable for a smoke test.
 
@@ -53,7 +53,7 @@ def main() -> None:
         passages = from_squad(N_PASSAGES)
         source = "rajpurkar/squad/validation"
     except Exception as e:  # noqa: BLE001 - any failure falls back to bundled text
-        print(f"[warn] could not load HotpotQA ({e}); using bundled fallback sample",
+        print(f"[warn] could not load SQuAD ({e}); using bundled fallback sample",
               file=sys.stderr)
         passages = FALLBACK
         source = "bundled fallback"
