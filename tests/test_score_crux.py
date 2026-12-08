@@ -24,4 +24,22 @@ def test_scores_only_labeled_rows(tmp_path, monkeypatch, capsys):
     assert result["n"] == 5
     assert result["per_signal"]["mean_logprob"]["auroc"] == 1.0
     assert result["verdict"].startswith("GO")
+    assert result["by_kind"]["P(True) verifier (one extra pass per triple)"]["gate"] == "GO"
     assert "VERDICT: GO" in capsys.readouterr().out
+
+
+def test_reports_each_kind_on_its_own(tmp_path, monkeypatch, capsys):
+    # Logprobs carry no signal, P(True) separates perfectly.
+    df = pd.DataFrame({
+        "label": [1, 1, 0, 0],
+        "conf_mean": [0.2, 0.9, 0.2, 0.9],
+        "conf_min": [0.5, 0.5, 0.5, 0.5],
+        "p_true": [0.9, 0.8, 0.1, 0.2],
+    })
+    df.to_csv(tmp_path / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main()
+    out = capsys.readouterr().out
+    assert "extraction-time logprobs (the SPEC hypothesis): NO-GO" in out
+    assert "P(True) verifier (one extra pass per triple): GO" in out
+    assert "VERDICT: GO" in out

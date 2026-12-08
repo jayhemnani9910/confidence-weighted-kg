@@ -20,12 +20,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 DATA = ROOT / "data"
 
-from src.metrics import crux_report
+from src.metrics import crux_report, gate
 
 CANDIDATE_SIGNALS = {
     "mean_logprob": "conf_mean",
     "min_logprob": "conf_min",
     "p_true": "p_true",
+}
+# SPEC.md's hypothesis is about extraction-time logprobs. P(True) is a separate
+# verifier that costs one more model pass per triple. The overall verdict takes
+# the best signal of either kind, so report each kind on its own too.
+SIGNAL_KINDS = {
+    "extraction-time logprobs (the SPEC hypothesis)": ["mean_logprob", "min_logprob"],
+    "P(True) verifier (one extra pass per triple)": ["p_true"],
 }
 
 
@@ -62,6 +69,15 @@ def main() -> None:
           f"the base rate gives Brier {report['brier_base_rate']:.3f}.")
     print(f"best signal: {report['best_signal']}  "
           f"(AUROC {report['best_auroc']:.3f})")
+    report["by_kind"] = {}
+    for kind, names in SIGNAL_KINDS.items():
+        scored = {n: report["per_signal"][n]["auroc"] for n in names if n in report["per_signal"]}
+        if not scored:
+            continue
+        best = max(scored, key=scored.get)
+        report["by_kind"][kind] = {"best_signal": best, "auroc": scored[best],
+                                   "gate": gate(scored[best])}
+        print(f"  {kind}: {gate(scored[best])} ({best}, AUROC {scored[best]:.3f})")
     print(f"VERDICT: {report['verdict']}\n")
 
     out = DATA / "crux_result.json"
