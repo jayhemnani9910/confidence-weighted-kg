@@ -11,7 +11,7 @@ from typing import Optional, Sequence
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 
 
 def auroc(confidences: Sequence[float], labels: Sequence[int]) -> float:
@@ -171,11 +171,13 @@ def gate(auroc_value: float) -> str:
 
 
 def platt_cv(
-    confidences: Sequence[float], labels: Sequence[int], k: int = 5, seed: int = 0
+    confidences: Sequence[float], labels: Sequence[int],
+    groups: Optional[Sequence] = None, k: int = 5, seed: int = 0,
 ) -> np.ndarray:
     """Out-of-fold Platt scaling: each row's calibrated confidence comes from a
     logistic fit on the other folds, so ECE on the result is not scored on the
-    rows it was fitted to. Fits on the logit of the clipped confidence, which
+    rows it was fitted to. With ``groups`` (passages) no passage is split across
+    folds, so the fit never sees a sibling of the row it scores. Fits on the logit of the clipped confidence, which
     keeps a raw signal that is already calibrated unchanged (slope 1, bias 0)."""
     conf = np.clip(np.asarray(confidences, dtype=float), 1e-6, 1 - 1e-6)
     lab = np.asarray(labels)
@@ -184,7 +186,11 @@ def platt_cv(
     if k < 2:
         return np.full(len(lab), np.nan)
     out = np.empty(len(lab))
-    for train, test in StratifiedKFold(k, shuffle=True, random_state=seed).split(x, lab):
+    if groups is None:
+        folds = StratifiedKFold(k, shuffle=True, random_state=seed).split(x, lab)
+    else:
+        folds = StratifiedGroupKFold(k, shuffle=True, random_state=seed).split(x, lab, groups)
+    for train, test in folds:
         model = LogisticRegression(C=1e6).fit(x[train], lab[train])
         out[test] = model.predict_proba(x[test])[:, 1]
     return out
@@ -212,7 +218,7 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int],
         }
         # Calibrated ECE alone flatters a useless signal (always predicting the
         # base rate scores ~0), so report calibrated Brier next to it.
-        calibrated = platt_cv(conf, lab)
+        calibrated = platt_cv(conf, lab, groups)
         ok = np.isfinite(calibrated).all()
         rows[name]["ece_platt_cv"] = ece(calibrated, lab) if ok else float("nan")
         rows[name]["brier_platt_cv"] = brier(calibrated, lab) if ok else float("nan")

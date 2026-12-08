@@ -72,7 +72,8 @@ def main() -> None:
     print("-" * 86)
     if groups is not None:
         print("95% CI: bootstrap over passages, since triples from one passage are not independent.")
-    print("cal = after Platt scaling fitted out-of-fold (5-fold CV). Always guessing "
+    print("cal = after Platt scaling fitted out-of-fold (5-fold CV"
+          f"{', by passage' if groups is not None else ''}). Always guessing "
           f"the base rate gives Brier {report['brier_base_rate']:.3f}.")
     print(f"best signal: {report['best_signal']}  "
           f"(AUROC {report['best_auroc']:.3f})")

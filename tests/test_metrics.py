@@ -126,3 +126,29 @@ def test_auroc_diff_ci_zero_for_identical_and_positive_for_better():
     groups = np.arange(300) // 10
     d_g, lo_g, hi_g = auroc_diff_ci(good, noise, lab, groups, n_boot=300)
     assert d_g == d and lo_g <= d_g <= hi_g
+
+
+def test_platt_cv_by_group_keeps_passages_out_of_their_own_fit(monkeypatch):
+    import src.metrics as metrics
+    fits = []
+    real_fit, real_predict = (metrics.LogisticRegression.fit,
+                              metrics.LogisticRegression.predict_proba)
+
+    def fit(self, x, y):
+        fits.append({"train": set(np.round(x[:, 0], 9))})
+        return real_fit(self, x, y)
+
+    def predict(self, x):
+        fits[-1]["test"] = set(np.round(x[:, 0], 9))
+        return real_predict(self, x)
+
+    monkeypatch.setattr(metrics.LogisticRegression, "fit", fit)
+    monkeypatch.setattr(metrics.LogisticRegression, "predict_proba", predict)
+    # One distinct confidence per passage, so a row's value names its passage.
+    groups = np.repeat(np.arange(20), 5)
+    conf = np.repeat(np.linspace(0.05, 0.95, 20), 5)
+    lab = np.tile([1, 1, 1, 0, 1], 20)
+    assert np.isfinite(platt_cv(conf, lab, groups)).all()
+    assert len(fits) == 5
+    for f in fits:
+        assert f["test"] and not (f["train"] & f["test"])
