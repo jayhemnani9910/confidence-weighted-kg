@@ -29,6 +29,8 @@ passages, all from one SQuAD article (Super Bowl 50); 158 correct, 20 incorrect.
 | P(True) | 0.856 | 0.75 to 0.93 |
 
 - P(True) beats mean logprob by +0.27 (paired CI +0.04 to +0.44).
+- A free baseline, "object text appears in the passage", scores AUROC 0.640
+  [0.50, 0.80], above both logprob signals.
 - The extraction logprobs are "not shown", not "failed": their intervals still
   reach 0.70. 20 incorrect rows is too few to tell.
 - Raw P(True) is badly calibrated (ECE 0.39); after Platt scaling its Brier is

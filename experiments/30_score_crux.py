@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 DATA = ROOT / "data"
 
-from src.metrics import crux_report, gate
+from src.metrics import auroc, auroc_ci, crux_report, gate
 
 MIN_INCORRECT = 50
 
@@ -41,6 +41,13 @@ SIGNAL_KINDS = {
     "extraction-time logprobs (the SPEC hypothesis)": ["mean_logprob", "min_logprob"],
     "P(True) verifier (one extra pass per triple)": ["p_true"],
 }
+
+
+def object_in_passage(df: pd.DataFrame) -> pd.Series:
+    """Free baseline: 1 if the object text appears in the passage, else 0. Not a
+    gate candidate; a confidence signal worth its cost should beat it."""
+    return pd.Series([float(str(o).strip().lower() in str(p).lower())
+                      for o, p in zip(df["object"], df["passage_text"])], index=df.index)
 
 
 def manifest(sheet: Path) -> dict:
@@ -121,6 +128,12 @@ def main() -> None:
         report["by_kind"][kind] = {"best_signal": best, "auroc": scored[best],
                                    "gate": gate(scored[best])}
         print(f"  {kind}: {gate(scored[best])} ({best}, AUROC {scored[best]:.3f})")
+    if {"object", "passage_text"} <= set(df.columns):
+        base = object_in_passage(df).to_numpy()
+        a, (lo, hi) = auroc(base, labels), auroc_ci(base, labels, groups)
+        report["baselines"] = {"object_in_passage": {"auroc": a, "auroc_ci95": (lo, hi)}}
+        print(f"  baseline, object text appears in passage (free, not gated): "
+              f"AUROC {a:.3f} [{lo:.2f}, {hi:.2f}]")
     gates = {k: v["gate"] for k, v in report["by_kind"].items()}
     passed = [k.split(" (")[0] for k, g in gates.items() if g == "GO"]
     if passed and len(passed) < len(gates):

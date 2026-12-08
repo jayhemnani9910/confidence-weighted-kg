@@ -84,3 +84,19 @@ def test_result_records_input_hash_and_versions(tmp_path, monkeypatch):
     m = json.loads((tmp_path / "crux_result.json").read_text())["manifest"]
     assert m["input_sha256"] == hashlib.sha256((tmp_path / "to_label.csv").read_bytes()).hexdigest()
     assert m["numpy"] and m["pandas"] and m["scikit-learn"]
+
+
+def test_string_match_baseline_is_reported_but_not_gated(tmp_path, monkeypatch, capsys):
+    pd.DataFrame({
+        "label": [1, 1, 0, 0],
+        "object": ["Hawaii", "1961", "Kenya", "Paris"],
+        "passage_text": ["Born in Hawaii in 1961."] * 4,
+        "conf_mean": [0.4, 0.3, 0.9, 0.8], "conf_min": [0.4, 0.3, 0.9, 0.8],
+        "p_true": [0.4, 0.3, 0.9, 0.8],
+    }).to_csv(tmp_path / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main()
+    result = json.loads((tmp_path / "crux_result.json").read_text())
+    assert result["baselines"]["object_in_passage"]["auroc"] == 1.0
+    assert result["verdict"].startswith("NO-GO")  # the baseline cannot make a GO
+    assert "object text appears in passage" in capsys.readouterr().out
