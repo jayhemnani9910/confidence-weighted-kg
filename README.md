@@ -16,6 +16,29 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
 - 0.60 to 0.70 -> MARGINAL
 - < 0.60 -> NO-GO, pivot the confidence source or report the negative result
 
+### Result so far (first sheet, not yet trusted)
+
+Made with `experiments/colab_phase0.py` (Qwen2.5-3B-Instruct, fp16, HF
+transformers), not the vLLM path below. 178 hand-labeled triples from 40
+passages, all from one SQuAD article (Super Bowl 50); 158 correct, 20 incorrect.
+
+| signal | AUROC | 95% CI (by passage) |
+|---|---|---|
+| mean token logprob | 0.582 | 0.42 to 0.78 |
+| min token logprob | 0.521 | 0.38 to 0.70 |
+| P(True) | 0.856 | 0.75 to 0.93 |
+
+- P(True) beats mean logprob by +0.27 (paired CI +0.04 to +0.44).
+- The extraction logprobs are "not shown", not "failed": their intervals still
+  reach 0.70. 20 incorrect rows is too few to tell.
+- Raw P(True) is badly calibrated (ECE 0.39); after Platt scaling its Brier is
+  0.085 against 0.100 for always guessing the base rate. The logprobs, calibrated,
+  do no better than that guess.
+- The labels were made with the scores visible on the sheet.
+
+Next: a larger run across many articles (step 1 now takes ~100 passages, at most
+3 per article) aiming for ~50 incorrect rows.
+
 ### Run flow
 
 1. CPU, local: build a small passage sample.
