@@ -55,3 +55,12 @@ def test_float_style_labels_next_to_notes(tmp_path, monkeypatch):
     result = json.loads((tmp_path / "crux_result.json").read_text())
     assert result["n"] == 4
     assert result["per_signal"]["p_true"]["auroc"] == 1.0
+
+
+def test_warns_on_few_incorrect_rows(tmp_path, monkeypatch, capsys):
+    pd.DataFrame({"label": [1, 1, 0], "conf_mean": [0.9, 0.8, 0.1],
+                  "conf_min": [0.9, 0.8, 0.1], "p_true": [0.9, 0.8, 0.1]}
+                 ).to_csv(tmp_path / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main()
+    assert "only 1 incorrect rows" in capsys.readouterr().err

@@ -9,7 +9,7 @@ In a fresh Colab/Kaggle cell (GPU runtime on). If you just hit a vLLM/CUDA
 error, do Runtime -> Factory reset runtime first to get a clean environment:
     !pip install -q -U transformers accelerate datasets pandas
     # upload this file, then:
-    !python colab_phase0.py --n_passages 40
+    !python colab_phase0.py
 
 Produces `to_label.csv` and `to_label.generations.jsonl` (raw token pieces and
 logprobs per passage, for scoring other spans later without the GPU). Download both and send it back for labeling, then score
@@ -138,8 +138,9 @@ def has_labels(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n_passages", type=int, default=60)
-    ap.add_argument("--per_title", type=int, default=2,
+    ap.add_argument("--n_passages", type=int, default=120,
+                    help="~120 passages give ~50 incorrect triples to label")
+    ap.add_argument("--per_title", type=int, default=3,
                     help="max passages per Wikipedia article, for domain diversity")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--out", default="to_label.csv")
@@ -166,7 +167,7 @@ def main():
             continue
         seen.add(ctx)
         per_title[title] = per_title.get(title, 0) + 1
-        passages[ex["id"]] = ctx
+        passages[ex["id"]] = (ctx, title)
         if len(passages) >= args.n_passages:
             break
     print(f"{len(passages)} passages across {len(per_title)} articles")
@@ -190,7 +191,7 @@ def main():
 
     # 2. extract triples with logprob confidence
     rows, gens = [], []
-    for i, (pid, text) in enumerate(passages.items()):
+    for i, (pid, (text, title)) in enumerate(passages.items()):
         enc = prompt_enc(EXTRACTION_SYSTEM, EXTRACTION_USER.format(passage=text))
         with torch.no_grad():
             out = model.generate(**enc, max_new_tokens=512, do_sample=False,
@@ -208,6 +209,7 @@ def main():
         gens.append({"passage_id": pid, "pieces": texts[:n], "logprobs": scores[:n]})
         for t in parse_and_score(texts[:n], scores[:n], pid):
             t["passage_text"] = text
+            t["title"] = title
             rows.append(t)
     print(f"{len(rows)} triples extracted")
 
@@ -226,7 +228,7 @@ def main():
         "label": "", "subject": t["subject"], "relation": t["relation"],
         "object": t["object"], "conf_mean": t["conf_mean"], "conf_min": t["conf_min"],
         "p_true": t["p_true"], "passage_id": t["passage_id"],
-        "passage_text": t["passage_text"],
+        "title": t["title"], "passage_text": t["passage_text"],
     } for t in rows])
     df.to_csv(args.out, index=False)
     print(f"wrote {len(df)} rows -> {args.out}")

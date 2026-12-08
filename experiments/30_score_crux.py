@@ -22,6 +22,8 @@ DATA = ROOT / "data"
 
 from src.metrics import crux_report, gate
 
+MIN_INCORRECT = 50
+
 CANDIDATE_SIGNALS = {
     "mean_logprob": "conf_mean",
     "min_logprob": "conf_min",
@@ -43,6 +45,10 @@ def main() -> None:
         sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
     # Through float: a column with a note like "?" is read as strings, and int("1.0") fails.
     labels = df["label"].astype(str).str.strip().astype(float).astype(int).to_numpy()
+    n_wrong = int((labels == 0).sum())
+    if n_wrong < MIN_INCORRECT:
+        print(f"[warn] only {n_wrong} incorrect rows; under {MIN_INCORRECT} the AUROC "
+              "interval is too wide to trust a gate call either way", file=sys.stderr)
 
     signals = {}
     for name, col in CANDIDATE_SIGNALS.items():

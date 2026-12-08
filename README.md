@@ -20,7 +20,7 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
 
 1. CPU, local: build a small passage sample.
    ```
-   pip install -r requirements.txt        # numpy scikit-learn pandas (+ datasets)
+   pip install -r requirements.txt datasets   # without datasets it falls back to 3 bundled passages
    python experiments/00_prepare_sample.py
    ```
 2. GPU, Kaggle/Colab T4: extract triples with logprob confidence + P(True).
@@ -36,7 +36,8 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
    python experiments/20_make_labeling_sheet.py
    ```
 4. Human: open `data/to_label.csv`, fill the `label` column with `1` (triple is
-   correct per its passage) or `0` (incorrect) for ~150-200 rows, save.
+   correct per its passage) or `0` (incorrect) until about 50 rows are `0`
+   (about 450 rows at the ~89% correct rate seen so far), save.
 5. CPU, local: score the gate.
    ```
    python experiments/30_score_crux.py

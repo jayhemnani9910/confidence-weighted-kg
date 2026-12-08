@@ -6,7 +6,7 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 
 ## Commands (verified)
 - Setup: `uv venv .venv && uv pip install -r requirements.txt pytest`
-- Tests: `.venv/bin/python -m pytest -q` (30 tests, CPU, ~1 s)
+- Tests: `.venv/bin/python -m pytest -q` (33 tests, CPU, ~1 s)
 - Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
 - Score the gate: `.venv/bin/python experiments/30_score_crux.py`
   needs `data/to_label.csv` (hand labels, gitignored, not in git)
@@ -35,7 +35,8 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - `data/to_label.csv` holds hand labels. Never overwrite it. Step 20 and
   `colab_phase0.py` both refuse to write over a sheet that has labels.
 - Current labels: 178 rows, 20 negatives, all passages from one SQuAD article
-  (Super Bowl 50). Treat AUROC numbers as small-sample.
+  (Super Bowl 50). Treat AUROC numbers as small-sample. The next run needs ~50
+  incorrect rows: ~100-120 passages, at most 3 per article (SQuAD dev has 48).
 - `colab_phase0.py` duplicates the parser and confidence math (it must run as one
   uploaded file). A fix in `src/` must be mirrored there by hand;
   `tests/test_colab_parity.py` fails when they drift.

@@ -5,7 +5,7 @@ per Wikipedia article so the sample spans many topics. Falls
 back to a tiny bundled sample if `datasets` or the network is unavailable, so the
 pipeline is always runnable for a smoke test.
 
-Output: data/sample_passages.jsonl  ({"id": ..., "text": ...} per line)
+Output: data/sample_passages.jsonl  ({"id": ..., "text": ..., "title": ...} per line)
 """
 
 from __future__ import annotations
@@ -16,10 +16,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-N_PASSAGES = 40
+# About 100 passages give ~450 triples, and at ~89% correct that is ~50 incorrect
+# rows, the least for a usable AUROC interval. 40 passages gave only 20.
+N_PASSAGES = 100
 # SQuAD groups contexts by article, so the first 40 are all one article (the
 # first labeled sheet was all Super Bowl 50). Cap passages per article.
-PER_TITLE = 2
+PER_TITLE = 3  # SQuAD dev has 48 articles, so 3 per article allows up to 144
 
 FALLBACK = [
     {"id": "fallback::obama",
@@ -38,7 +40,7 @@ def from_squad(n: int, per_title: int = PER_TITLE) -> list[dict]:
     from datasets import load_dataset
 
     ds = load_dataset("rajpurkar/squad", split="validation", streaming=True)
-    passages: dict[str, str] = {}
+    passages: dict[str, tuple[str, str]] = {}
     seen: set[str] = set()
     taken: dict[str, int] = {}
     for ex in ds:
@@ -48,10 +50,10 @@ def from_squad(n: int, per_title: int = PER_TITLE) -> list[dict]:
             continue
         seen.add(ctx)
         taken[title] = taken.get(title, 0) + 1
-        passages[ex["id"]] = ctx
+        passages[ex["id"]] = (ctx, title)
         if len(passages) >= n:
             break
-    return [{"id": k, "text": v} for k, v in passages.items()]
+    return [{"id": k, "text": text, "title": title} for k, (text, title) in passages.items()]
 
 
 def main() -> None:

@@ -18,3 +18,4 @@ def test_caps_passages_per_article(monkeypatch):
     monkeypatch.setitem(sys.modules, "datasets", fake)
     out = prepare.from_squad(5, per_title=2)
     assert [p["id"] for p in out] == ["A0", "A1", "B0", "B1", "C0"]
+    assert out[2] == {"id": "B0", "text": "B context 0", "title": "B"}
