@@ -50,6 +50,17 @@ def object_in_passage(df: pd.DataFrame) -> pd.Series:
                       for o, p in zip(df["object"], df["passage_text"])], index=df.index)
 
 
+def _finite_or_null(x):
+    """NaN and inf are not JSON; write them as null."""
+    if isinstance(x, dict):
+        return {k: _finite_or_null(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite_or_null(v) for v in x]
+    if isinstance(x, (float, np.floating)) and not np.isfinite(x):
+        return None
+    return x
+
+
 def manifest(sheet: Path) -> dict:
     """What this result was computed from, so it can be replayed and checked."""
     try:
@@ -106,7 +117,7 @@ def main() -> None:
         print("95% CI: bootstrap over passages, since triples from one passage are not independent.")
     print("cal = after Platt scaling fitted out-of-fold (5-fold CV"
           f"{', by passage' if groups is not None else ''}). Always guessing "
-          f"the base rate gives Brier {report['brier_base_rate']:.3f}.")
+          f"the base rate (also out-of-fold) gives Brier {report['brier_base_rate_cv']:.3f}.")
     print(f"best signal: {report['best_signal']}  "
           f"(AUROC {report['best_auroc']:.3f})")
     for name, (d, lo, hi) in report["best_minus_other_auroc_ci95"].items():
@@ -145,7 +156,7 @@ def main() -> None:
 
     report["manifest"] = manifest(sheet)
     out = DATA / "crux_result.json"
-    out.write_text(json.dumps(report, indent=2))
+    out.write_text(json.dumps(_finite_or_null(report), indent=2, allow_nan=False))
     print(f"saved -> {out}")
 
 

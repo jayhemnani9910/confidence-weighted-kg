@@ -100,3 +100,15 @@ def test_string_match_baseline_is_reported_but_not_gated(tmp_path, monkeypatch, 
     assert result["baselines"]["object_in_passage"]["auroc"] == 1.0
     assert result["verdict"].startswith("NO-GO")  # the baseline cannot make a GO
     assert "object text appears in passage" in capsys.readouterr().out
+
+
+def test_result_json_has_no_nan(tmp_path, monkeypatch):
+    # One incorrect row: AUROC is defined, calibration is not.
+    pd.DataFrame({"label": [1, 1, 1, 0], "conf_mean": [0.9, 0.8, 0.7, 0.1],
+                  "conf_min": [0.9, 0.8, 0.7, 0.1], "p_true": [0.9, 0.8, 0.7, 0.1]}
+                 ).to_csv(tmp_path / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main()
+    text = (tmp_path / "crux_result.json").read_text()
+    assert "NaN" not in text
+    assert json.loads(text)["per_signal"]["p_true"]["brier_platt_cv"] is None

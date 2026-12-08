@@ -7,6 +7,7 @@ from src.metrics import (
     auroc,
     auroc_ci,
     auroc_diff_ci,
+    base_rate_cv,
     brier,
     crux_report,
     ece,
@@ -152,3 +153,22 @@ def test_platt_cv_by_group_keeps_passages_out_of_their_own_fit(monkeypatch):
     assert len(fits) == 5
     for f in fits:
         assert f["test"] and not (f["train"] & f["test"])
+
+
+def test_platt_cv_returns_nan_instead_of_crashing_on_infeasible_groups():
+    conf = [.1, .2, .3, .4, .5, .6, .7, .8, .9, .15, .25, .35]
+    three_groups = ["a"] * 4 + ["b"] * 4 + ["c"] * 4
+    assert np.isfinite(platt_cv(conf, [1, 0] * 6, three_groups)).all()  # k capped to 3
+    # Each passage is all one class, so every training fold has one class.
+    assert np.isnan(platt_cv([.1, .2, .8, .9], [0, 0, 1, 1], ["a", "a", "b", "b"])).all()
+    r = crux_report({"x": [.1, .2, .8, .9]}, [0, 0, 1, 1], ["a", "a", "b", "b"])
+    assert r["per_signal"]["x"]["auroc"] == 1.0
+    assert math.isnan(r["per_signal"]["x"]["brier_platt_cv"])
+
+
+def test_base_rate_cv_uses_only_other_folds():
+    lab = np.array([1] * 8 + [0] * 2 + [1] * 5 + [0] * 5)
+    groups = np.repeat(["a", "b"], 10)
+    oof = base_rate_cv(lab, groups, k=2)
+    # Passage a is predicted with b's rate and the other way round.
+    assert np.allclose(oof[:10], 0.5) and np.allclose(oof[10:], 0.8)

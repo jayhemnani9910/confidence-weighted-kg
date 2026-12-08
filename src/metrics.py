@@ -170,6 +170,27 @@ def gate(auroc_value: float) -> str:
     return "NO-GO"
 
 
+def _cv_folds(labels, groups, k: int, seed: int):
+    """Stratified folds (grouped by passage when ``groups`` is given), or None
+    when no valid split exists: too few rows of a class, too few passages, or a
+    training fold left with one class only."""
+    lab = np.asarray(labels)
+    k = min(k, int(np.bincount(lab, minlength=2).min()))
+    if groups is not None:
+        k = min(k, len(np.unique(np.asarray(groups))))
+    if k < 2:
+        return None
+    x = np.zeros((len(lab), 1))
+    if groups is None:
+        folds = list(StratifiedKFold(k, shuffle=True, random_state=seed).split(x, lab))
+    else:
+        folds = list(StratifiedGroupKFold(k, shuffle=True, random_state=seed)
+                     .split(x, lab, groups))
+    if any(len(np.unique(lab[train])) < 2 for train, _ in folds):
+        return None
+    return folds
+
+
 def platt_cv(
     confidences: Sequence[float], labels: Sequence[int],
     groups: Optional[Sequence] = None, k: int = 5, seed: int = 0,
@@ -177,22 +198,35 @@ def platt_cv(
     """Out-of-fold Platt scaling: each row's calibrated confidence comes from a
     logistic fit on the other folds, so ECE on the result is not scored on the
     rows it was fitted to. With ``groups`` (passages) no passage is split across
-    folds, so the fit never sees a sibling of the row it scores. Fits on the logit of the clipped confidence, which
-    keeps a raw signal that is already calibrated unchanged (slope 1, bias 0)."""
+    folds, so the fit never sees a sibling of the row it scores. Fits on the
+    logit of the clipped confidence, which keeps a raw signal that is already
+    calibrated unchanged (slope 1, bias 0). All NaN when no valid split exists."""
     conf = np.clip(np.asarray(confidences, dtype=float), 1e-6, 1 - 1e-6)
     lab = np.asarray(labels)
     x = np.log(conf / (1 - conf)).reshape(-1, 1)
-    k = min(k, int(np.bincount(lab, minlength=2).min()))
-    if k < 2:
+    folds = _cv_folds(lab, groups, k, seed)
+    if folds is None:
         return np.full(len(lab), np.nan)
     out = np.empty(len(lab))
-    if groups is None:
-        folds = StratifiedKFold(k, shuffle=True, random_state=seed).split(x, lab)
-    else:
-        folds = StratifiedGroupKFold(k, shuffle=True, random_state=seed).split(x, lab, groups)
     for train, test in folds:
         model = LogisticRegression(C=1e6).fit(x[train], lab[train])
         out[test] = model.predict_proba(x[test])[:, 1]
+    return out
+
+
+def base_rate_cv(
+    labels: Sequence[int], groups: Optional[Sequence] = None, k: int = 5, seed: int = 0,
+) -> np.ndarray:
+    """The fair constant baseline for ``platt_cv``: each row is predicted with the
+    correct rate of the other folds (same folds), not with a rate that has
+    already seen its own label."""
+    lab = np.asarray(labels)
+    folds = _cv_folds(lab, groups, k, seed)
+    if folds is None:
+        return np.full(len(lab), np.nan)
+    out = np.empty(len(lab))
+    for train, test in folds:
+        out[test] = lab[train].mean()
     return out
 
 
@@ -207,6 +241,7 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int],
     """
     lab = np.asarray(labels)
     base_rate = float(lab.mean()) if len(lab) else float("nan")
+    oof_rate = base_rate_cv(lab, groups)
     rows = {}
     for name, conf in signals.items():
         rows[name] = {
@@ -246,6 +281,7 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int],
         "n": int(len(lab)),
         "base_rate_correct": base_rate,
         "brier_base_rate": base_rate * (1 - base_rate),
+        "brier_base_rate_cv": brier(oof_rate, lab) if np.isfinite(oof_rate).all() else float("nan"),
         "per_signal": rows,
         "best_signal": best_name,
         "best_auroc": best_auroc,
