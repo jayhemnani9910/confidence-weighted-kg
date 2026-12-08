@@ -41,7 +41,8 @@ def main() -> None:
     df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1", "0.0", "1.0"})].copy()
     if df.empty:
         sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
-    labels = df["label"].astype(int).to_numpy()
+    # Through float: a column with a note like "?" is read as strings, and int("1.0") fails.
+    labels = df["label"].astype(str).str.strip().astype(float).astype(int).to_numpy()
 
     signals = {}
     for name, col in CANDIDATE_SIGNALS.items():

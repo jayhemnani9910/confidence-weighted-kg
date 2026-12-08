@@ -43,3 +43,15 @@ def test_reports_each_kind_on_its_own(tmp_path, monkeypatch, capsys):
     assert "extraction-time logprobs (the SPEC hypothesis): NO-GO" in out
     assert "P(True) verifier (one extra pass per triple): GO" in out
     assert "VERDICT: GO" in out
+
+
+def test_float_style_labels_next_to_notes(tmp_path, monkeypatch):
+    # A "?" note makes pandas read the column as strings, including "1.0".
+    (tmp_path / "to_label.csv").write_text(
+        "label,conf_mean,conf_min,p_true\n"
+        "1.0,0.9,0.8,0.9\n0.0,0.2,0.1,0.1\n?,0.5,0.5,0.5\n1,0.8,0.7,0.95\n0,0.3,0.2,0.2\n")
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main()
+    result = json.loads((tmp_path / "crux_result.json").read_text())
+    assert result["n"] == 4
+    assert result["per_signal"]["p_true"]["auroc"] == 1.0
