@@ -142,13 +142,20 @@ def _chat(llm, system: str, user: str, max_tokens: int, logprobs: int):
     return llm.generate([prompt], params)[0].outputs[0]
 
 
-def run_extraction(llm, passages: list[dict]) -> list[Triple]:
-    """passages: [{"id": str, "text": str}, ...] -> scored triples (mean/min only)."""
+def run_extraction(llm, passages: list[dict],
+                   generations: Optional[list[dict]] = None) -> list[Triple]:
+    """passages: [{"id": str, "text": str}, ...] -> scored triples (mean/min only).
+
+    Pass a list as ``generations`` to also collect each raw token stream
+    ({"passage_id", "pieces", "logprobs"}), so other span scorings can be tried
+    later without a GPU rerun."""
     out: list[Triple] = []
     for p in passages:
         gen = _chat(llm, EXTRACTION_SYSTEM, EXTRACTION_USER.format(passage=p["text"]),
                     max_tokens=512, logprobs=1)
         texts, lps = _chosen_token_stream(gen)
+        if generations is not None:
+            generations.append({"passage_id": p.get("id"), "pieces": texts, "logprobs": lps})
         out.extend(parse_and_score(texts, lps, passage_id=p.get("id")))
     return out
 

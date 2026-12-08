@@ -4,7 +4,7 @@ Reads data/sample_passages.jsonl, runs the local model, and writes every triple
 with its mean/min logprob confidence and P(True) self-evaluation.
 
 Run on a GPU runtime after: pip install vllm
-Output: data/triples_raw.jsonl
+Output: data/triples_raw.jsonl, plus data/generations.jsonl (raw token streams)
 """
 
 from __future__ import annotations
@@ -26,19 +26,25 @@ def main() -> None:
     print(f"loaded {len(passages)} passages; loading model {DEFAULT_MODEL} ...")
 
     llm = load_llm()
-    triples = run_extraction(llm, passages)
+    generations: list[dict] = []
+    triples = run_extraction(llm, passages, generations)
     print(f"extracted {len(triples)} triples; scoring P(True) ...")
     add_ptrue(llm, triples, passages_by_id)
 
-    out = DATA / "triples_raw.jsonl"
+    _write_jsonl(DATA / "triples_raw.jsonl", [t.to_dict() for t in triples])
+    print(f"wrote {len(triples)} scored triples -> {DATA / 'triples_raw.jsonl'}")
+    _write_jsonl(DATA / "generations.jsonl", generations)
+    print(f"wrote {len(generations)} raw generations -> {DATA / 'generations.jsonl'}")
+
+
+def _write_jsonl(out: Path, rows: list[dict]) -> None:
     # Write via a temp file and rename, so a crash part way through leaves any
     # previous good run intact instead of a truncated file that still parses.
     tmp = out.with_suffix(".jsonl.tmp")
     with tmp.open("w") as f:
-        for t in triples:
-            f.write(json.dumps(t.to_dict()) + "\n")
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
     tmp.replace(out)
-    print(f"wrote {len(triples)} scored triples -> {out}")
 
 
 if __name__ == "__main__":

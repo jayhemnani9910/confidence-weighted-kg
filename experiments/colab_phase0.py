@@ -11,7 +11,8 @@ error, do Runtime -> Factory reset runtime first to get a clean environment:
     # upload this file, then:
     !python colab_phase0.py --n_passages 40
 
-Produces `to_label.csv`. Download it and send it back for labeling, then score
+Produces `to_label.csv` and `to_label.generations.jsonl` (raw token pieces and
+logprobs per passage, for scoring other spans later without the GPU). Download both and send it back for labeling, then score
 locally with `experiments/30_score_crux.py`.
 
 The confidence math and parsing mirror src/confidence.py and src/extract.py.
@@ -20,8 +21,10 @@ The confidence math and parsing mirror src/confidence.py and src/extract.py.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
+from pathlib import Path
 
 DEFAULT_MODEL = "Qwen/Qwen2.5-3B-Instruct"
 
@@ -167,7 +170,7 @@ def main():
         return tok(text, return_tensors="pt", add_special_tokens=False).to("cuda")
 
     # 2. extract triples with logprob confidence
-    rows = []
+    rows, gens = [], []
     for i, (pid, text) in enumerate(passages.items()):
         enc = prompt_enc(EXTRACTION_SYSTEM, EXTRACTION_USER.format(passage=text))
         with torch.no_grad():
@@ -183,6 +186,7 @@ def main():
             print("".join(texts)[:600])
             print("---- end sample ----")
         n = min(len(texts), len(scores))
+        gens.append({"passage_id": pid, "pieces": texts[:n], "logprobs": scores[:n]})
         for t in parse_and_score(texts[:n], scores[:n], pid):
             t["passage_text"] = text
             rows.append(t)
@@ -207,6 +211,11 @@ def main():
     } for t in rows])
     df.to_csv(args.out, index=False)
     print(f"wrote {len(df)} rows -> {args.out}")
+    gens_out = str(Path(args.out).with_suffix(".generations.jsonl"))
+    with open(gens_out, "w") as f:
+        for g in gens:
+            f.write(json.dumps(g) + "\n")
+    print(f"wrote {len(gens)} raw generations -> {gens_out}")
 
 
 if __name__ == "__main__":

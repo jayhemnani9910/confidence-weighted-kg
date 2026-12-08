@@ -40,3 +40,17 @@ def test_add_ptrue_sums_yes_variants(monkeypatch):
     t = Triple("a", "b", "c", passage_id="x")
     add_ptrue(None, [t], {"x": "passage"})
     assert t.p_true == pytest.approx(0.8)
+
+
+def test_run_extraction_collects_raw_generations(monkeypatch):
+    pieces = ["A", "\t", "b", "\t", "c", "\n"]
+    lps = [-0.1, -0.2, -0.3, -0.2, -0.4, -0.5]
+    entries = [{i: SimpleNamespace(decoded_token=t, logprob=lp)}
+               for i, (t, lp) in enumerate(zip(pieces, lps))]
+    gen = SimpleNamespace(token_ids=list(range(len(pieces))), logprobs=entries)
+    monkeypatch.setattr(extract, "_chat", lambda *a, **k: gen)
+    gens = []
+    out = extract.run_extraction(None, [{"id": "p1", "text": "t"}], gens)
+    assert [(t.subject, t.object) for t in out] == [("A", "c")]
+    assert gens == [{"passage_id": "p1", "pieces": pieces, "logprobs": lps}]
+    assert extract.run_extraction(None, [{"id": "p1", "text": "t"}]) == out

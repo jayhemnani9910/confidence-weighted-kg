@@ -29,6 +29,8 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
    python experiments/10_run_extraction_gpu.py
    ```
    (Default model: `Qwen/Qwen2.5-7B-Instruct-AWQ`, ~4.5GB, fits a 16GB T4.)
+   Also writes `data/generations.jsonl`: the raw token pieces and logprobs per
+   passage, so new span scorings can be tried later on CPU.
 3. CPU, local: make the labeling sheet.
    ```
    python experiments/20_make_labeling_sheet.py
