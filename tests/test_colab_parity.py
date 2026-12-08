@@ -58,3 +58,11 @@ def test_main_refuses_before_loading_anything(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="already has labels"):
         colab.main()
     assert sheet.read_text() == "label,subject\n0,a\n"
+
+
+def test_both_parsers_skip_table_header_and_divider():
+    pipe = ["| Subject | Relation | Object |\n", "| --- | :---: | --- |\n", "A | b | c\n"]
+    tab = ["Subject\tRelation\tObject\n", "---\t---\t---\n", "A\tb\tc\n"]
+    lps = [-0.1, -0.01, -0.2]
+    assert [t["subject"] for t in colab.parse_and_score(pipe, lps)] == ["A"]
+    assert [t.subject for t in parse_and_score(tab, lps)] == ["A"]

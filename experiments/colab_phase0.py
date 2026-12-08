@@ -82,6 +82,12 @@ def confidence(logprobs, method="mean"):
     raise ValueError(method)
 
 
+def is_table_chrome(fields):
+    """A table header ("subject | relation | object") or divider ("---") line."""
+    low = [f.lower() for f in fields]
+    return low == ["subject", "relation", "object"] or all(set(f) <= set("-:") for f in fields)
+
+
 def parse_and_score(token_texts, token_logprobs, passage_id=None):
     full = "".join(token_texts)
     triples, cursor = [], 0
@@ -93,7 +99,7 @@ def parse_and_score(token_texts, token_logprobs, passage_id=None):
             cursor += n
             continue
         parts = [p.strip() for p in bare.split("|") if p.strip()]
-        if len(parts) < 3:
+        if len(parts) < 3 or is_table_chrome(parts[:3]):
             cursor += n
             continue
         span = align_span_logprobs(token_texts, token_logprobs, bare, cursor)

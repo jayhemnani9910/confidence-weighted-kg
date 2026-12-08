@@ -58,6 +58,13 @@ class Triple:
         return asdict(self)
 
 
+def _is_table_chrome(fields: Sequence[str]) -> bool:
+    """A table header ("subject relation object") or divider ("---") line, not a
+    triple. Same check in colab_phase0.py."""
+    low = [f.lower() for f in fields]
+    return low == ["subject", "relation", "object"] or all(set(f) <= set("-:") for f in fields)
+
+
 def parse_and_score(
     token_texts: Sequence[str],
     token_logprobs: Sequence[float],
@@ -82,7 +89,7 @@ def parse_and_score(
             cursor += line_len
             continue
         parts = [p.strip() for p in bare.split("\t")]
-        if len(parts) < 3 or not all(parts[:3]):
+        if len(parts) < 3 or not all(parts[:3]) or _is_table_chrome(parts[:3]):
             cursor += line_len
             continue
         subject, relation, obj = parts[0], parts[1], parts[2]
