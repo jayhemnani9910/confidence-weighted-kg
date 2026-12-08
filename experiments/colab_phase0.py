@@ -11,8 +11,9 @@ error, do Runtime -> Factory reset runtime first to get a clean environment:
     # upload this file, then:
     !python colab_phase0.py
 
-Produces `to_label.csv` and `to_label.generations.jsonl` (raw token pieces and
-logprobs per passage, for scoring other spans later without the GPU). Download both and send it back for labeling, then score
+Produces `to_label.csv` (blind: no model scores shown), `scores.csv` (joined back
+by row_id when scoring) and `to_label.generations.jsonl` (raw token pieces and
+logprobs per passage, for scoring other spans later without the GPU). Download all three and send it back for labeling, then score
 locally with `experiments/30_score_crux.py`.
 
 The confidence math and parsing mirror src/confidence.py and src/extract.py.
@@ -143,6 +144,22 @@ def has_labels(path):
         return any((row.get("label") or "").strip() for row in reader)
 
 
+def write_blind(rows, out):
+    """Blind sheet at ``out`` (no scores, so they cannot sway the labels) and
+    scores.csv next to it. Same layout as 20_make_labeling_sheet.py."""
+    import pandas as pd
+
+    triple = ["subject", "relation", "object"]
+    df = pd.DataFrame(rows)
+    df["row_id"] = range(len(df))
+    df["label"] = ""
+    df[["row_id", *triple, "passage_id", "conf_mean", "conf_min", "p_true"]].to_csv(
+        Path(out).with_name("scores.csv"), index=False)
+    df[["row_id", "label", *triple, "passage_id", "title", "passage_text"]].to_csv(
+        out, index=False)
+    print(f"wrote {len(df)} rows -> {out} (blind) and {Path(out).with_name('scores.csv')}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n_passages", type=int, default=120,
@@ -157,7 +174,6 @@ def main():
         raise SystemExit(f"{args.out} already has labels in it. Refusing to overwrite "
                          "hand-applied work. Pass a different --out.")
 
-    import pandas as pd
     import torch
     from datasets import load_dataset
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -230,15 +246,8 @@ def main():
         probs = torch.softmax(logits.float(), dim=-1)
         t["p_true"] = float(probs[yes_ids_t].sum())
 
-    # 4. write the labeling sheet (label column left blank)
-    df = pd.DataFrame([{
-        "label": "", "subject": t["subject"], "relation": t["relation"],
-        "object": t["object"], "conf_mean": t["conf_mean"], "conf_min": t["conf_min"],
-        "p_true": t["p_true"], "passage_id": t["passage_id"],
-        "title": t["title"], "passage_text": t["passage_text"],
-    } for t in rows])
-    df.to_csv(args.out, index=False)
-    print(f"wrote {len(df)} rows -> {args.out}")
+    # 4. write the blind labeling sheet and the scores, joined later by row_id
+    write_blind(rows, args.out)
     gens_out = str(Path(args.out).with_suffix(".generations.jsonl"))
     with open(gens_out, "w") as f:
         for g in gens:

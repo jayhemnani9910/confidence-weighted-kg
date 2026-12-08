@@ -36,7 +36,8 @@ passages, all from one SQuAD article (Super Bowl 50); 158 correct, 20 incorrect.
 - Raw P(True) is badly calibrated (ECE 0.39); after Platt scaling its Brier is
   0.085 against 0.100 for always guessing the base rate. The logprobs, calibrated,
   do no better than that guess.
-- The labels were made with the scores visible on the sheet.
+- The labels were made with the scores visible on the sheet. New sheets are
+  blind (step 3).
 
 Next: a larger run across many articles (step 1 now takes ~100 passages, at most
 3 per article) aiming for ~50 incorrect rows.
@@ -60,6 +61,11 @@ Next: a larger run across many articles (step 1 now takes ~100 passages, at most
    ```
    python experiments/20_make_labeling_sheet.py
    ```
+   The sheet `data/to_label.csv` is blind: it shows the triple and passage but
+   no model scores, so they cannot sway the labels. The scores go to
+   `data/scores.csv` and are joined back by `row_id` at scoring time; a scores
+   file from another run is refused. To relabel an old sheet that showed the
+   scores: `python experiments/20_make_labeling_sheet.py --blind OLD.csv OUT_DIR`.
 4. Human: open `data/to_label.csv`, fill the `label` column with `1` (triple is
    correct per its passage) or `0` (incorrect) until about 50 rows are `0`
    (about 450 rows at the ~89% correct rate seen so far), save.

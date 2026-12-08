@@ -77,12 +77,33 @@ def manifest(sheet: Path) -> dict:
     }
 
 
+def join_scores(df: pd.DataFrame, scores_path: Path) -> pd.DataFrame:
+    """A blind sheet has no score columns: join them from scores.csv by row_id,
+    and stop if the triple text disagrees (scores from a different run). An old
+    sheet that carries its own scores is returned as is."""
+    if any(col in df for col in CANDIDATE_SIGNALS.values()):
+        return df
+    if "row_id" not in df or not scores_path.exists():
+        sys.exit(f"The sheet has no score columns and there is no {scores_path} to join.")
+    scores = pd.read_csv(scores_path)
+    merged = df.merge(scores, on="row_id", how="left", suffixes=("", "_scores"),
+                      validate="one_to_one")
+    for col in ("subject", "relation", "object"):
+        a = merged[col].astype(str).str.strip()
+        b = merged[f"{col}_scores"].astype(str).str.strip()
+        bad = merged.loc[a != b, "row_id"].tolist()
+        if bad:
+            sys.exit(f"{scores_path} does not match the sheet: `{col}` differs on row_id "
+                     f"{bad[:5]}. Scores from another run?")
+    return merged
+
+
 def main() -> None:
     sheet = DATA / "to_label.csv"
     if not sheet.exists():
         sys.exit(f"No labeling sheet at {sheet}. Make it with 20_make_labeling_sheet.py "
                  "(or colab_phase0.py) and fill the `label` column first.")
-    df = pd.read_csv(sheet)
+    df = join_scores(pd.read_csv(sheet), sheet.parent / "scores.csv")
     df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1", "0.0", "1.0"})].copy()
     if df.empty:
         sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
