@@ -10,7 +10,8 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
 - Score the gate: `.venv/bin/python experiments/30_score_crux.py`
   needs `data/to_label.csv` (hand labels, gitignored, not in git)
-- Lint: `uvx ruff check .`
+- Lint: `uvx ruff check .` (about 20 hits, all style rules like UP045 `Optional`;
+  the project keeps `typing.Optional`, leave them)
 - Types: `uvx pyright --pythonpath .venv/bin/python src experiments`
 - Do not run here: `10_run_extraction_gpu.py`, `colab_phase0.py` (GPU + model
   download), `00_prepare_sample.py` (network).
@@ -37,6 +38,10 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Current labels: 178 rows, 20 negatives, all passages from one SQuAD article
   (Super Bowl 50). Treat AUROC numbers as small-sample. The next run needs ~50
   incorrect rows: ~100-120 passages, at most 3 per article (SQuAD dev has 48).
+- Triples from one passage are not independent. Intervals and CV folds in
+  `src/metrics.py` take `groups` (passage ids); keep passing them.
+- GPU steps also save raw token streams (`data/generations.jsonl`,
+  `to_label.generations.jsonl`), so new span scorings can run on CPU.
 - `colab_phase0.py` duplicates the parser and confidence math (it must run as one
   uploaded file). A fix in `src/` must be mirrored there by hand;
   `tests/test_colab_parity.py` fails when they drift.

@@ -7,6 +7,8 @@ model: sonnet
 Read the diff and `src/metrics.py`. Check:
 - AUROC/ECE/Brier/AURC math: label direction (1 = correct), ties, clipping, NaN on one class.
 - Claims made from small samples without a confidence interval.
+- Bootstraps and CV folds that split a passage's triples (they must group by passage_id).
+- A "winner" picked and then tested on the same labels without saying so.
 - Threshold or calibration fitted on the same rows it is scored on (leakage).
 - Gate verdicts in `crux_report` still match SPEC.md (>=0.70 GO, 0.60-0.70 MARGINAL).
 - Any code path that could overwrite `data/to_label.csv` (hand labels).
