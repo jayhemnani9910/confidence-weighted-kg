@@ -14,6 +14,7 @@ Confidence signals captured for the Phase 0 comparison:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, asdict
 from typing import Optional, Sequence
 
@@ -161,12 +162,10 @@ def add_ptrue(llm, triples: list[Triple], passages_by_id: dict[str, str]) -> Non
                               relation=t.relation, object=t.object),
             max_tokens=1, logprobs=20,
         )
-        import math
-        p_yes = 0.0
-        for entry in gen.logprobs[0].values():
-            if entry.decoded_token in yes_tokens:
-                p_yes = max(p_yes, math.exp(entry.logprob))
-        t.p_true = p_yes
+        # "Yes" and " Yes" are different tokens; P(yes) is their total mass.
+        # Same as colab_phase0.py, which produced the labeled data.
+        t.p_true = sum(math.exp(entry.logprob) for entry in gen.logprobs[0].values()
+                       if entry.decoded_token in yes_tokens)
 
 
 if __name__ == "__main__":
