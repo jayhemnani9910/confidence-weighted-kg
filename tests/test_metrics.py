@@ -2,7 +2,17 @@ import math
 
 import numpy as np
 
-from src.metrics import aurc, auroc, auroc_ci, brier, crux_report, ece, gate, platt_cv
+from src.metrics import (
+    aurc,
+    auroc,
+    auroc_ci,
+    auroc_diff_ci,
+    brier,
+    crux_report,
+    ece,
+    gate,
+    platt_cv,
+)
 
 
 def test_auroc_perfect_reversed_and_one_class():
@@ -103,3 +113,16 @@ def test_auroc_ci_by_group_is_wider_when_groups_are_clustered():
     lo_g, hi_g = auroc_ci(conf, lab, grp)
     assert lo_g <= auroc(conf, lab) <= hi_g
     assert (hi_g - lo_g) > (hi_r - lo_r)
+
+
+def test_auroc_diff_ci_zero_for_identical_and_positive_for_better():
+    rng = np.random.default_rng(5)
+    lab = rng.integers(0, 2, 300)
+    good = np.clip(0.5 + 0.3 * (lab - 0.5) + rng.normal(0, 0.15, 300), 0, 1)
+    noise = rng.random(300)
+    assert auroc_diff_ci(good, good, lab, n_boot=200) == (0.0, 0.0, 0.0)
+    d, lo, hi = auroc_diff_ci(good, noise, lab, n_boot=300)
+    assert lo > 0 and lo <= d <= hi
+    groups = np.arange(300) // 10
+    d_g, lo_g, hi_g = auroc_diff_ci(good, noise, lab, groups, n_boot=300)
+    assert d_g == d and lo_g <= d_g <= hi_g

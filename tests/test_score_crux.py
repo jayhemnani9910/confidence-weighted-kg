@@ -43,6 +43,8 @@ def test_reports_each_kind_on_its_own(tmp_path, monkeypatch, capsys):
     assert "extraction-time logprobs (the SPEC hypothesis): NO-GO" in out
     assert "P(True) verifier (one extra pass per triple): GO" in out
     assert "VERDICT: GO" in out
+    assert ("(on P(True) verifier only; extraction-time logprobs NO-GO on this sample)"
+            in out.splitlines()[-3])
 
 
 def test_float_style_labels_next_to_notes(tmp_path, monkeypatch):

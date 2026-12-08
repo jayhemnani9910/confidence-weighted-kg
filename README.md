@@ -49,6 +49,8 @@ signal and tells us whether to proceed to Phase 1 (the full graph pipeline).
 The table also shows ECE and Brier after Platt scaling fitted out-of-fold, next
 to the Brier of always guessing the base rate: a signal that cannot beat that
 after calibration carries no usable information.
+The best signal is also compared with each other signal by a paired bootstrap,
+and the verdict line says which kind of signal it rests on.
 
 ## Layout
 

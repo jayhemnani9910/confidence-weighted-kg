@@ -84,33 +84,19 @@ def aurc(confidences: Sequence[float], labels: Sequence[int]) -> float:
     return _trapezoid(risk, coverage)
 
 
-def auroc_ci(
-    confidences: Sequence[float], labels: Sequence[int],
-    groups: Optional[Sequence] = None,
-    n_boot: int = 2000, alpha: float = 0.05, seed: int = 0,
-) -> tuple[float, float]:
-    """Percentile bootstrap (1 - alpha) interval for AUROC.
+def _resample_weights(labels, groups, n_boot: int, seed: int):
+    """Yield (correct-row counts, incorrect-row counts) for each bootstrap draw.
 
     With ``groups`` (e.g. passage ids) whole groups are resampled, because
     triples from one passage are not independent: an easy passage yields many
     correct triples at once. Without groups, correct and incorrect rows are
-    resampled separately. With few incorrect rows (the Phase 0 sheet has 20) the
-    interval is wide, and that width is the point."""
-    conf = np.asarray(confidences, dtype=float)
+    resampled separately. Draws with one class only are skipped."""
     lab = np.asarray(labels)
     pos, neg = np.flatnonzero(lab == 1), np.flatnonzero(lab == 0)
-    if len(pos) == 0 or len(neg) == 0:
-        return float("nan"), float("nan")
-    # AUROC = mean over (correct, incorrect) pairs of 1 if the correct row scores
-    # higher, 0.5 on a tie. A resample only reweights rows, so score every pair
-    # once and turn each resample into per-row counts.
-    cp, cn = conf[pos][:, None], conf[neg][None, :]
-    wins = (cp > cn) + 0.5 * (cp == cn)
     rng = np.random.default_rng(seed)
     if groups is not None:
         _, gid = np.unique(np.asarray(groups), return_inverse=True)
         n_groups = gid.max() + 1
-    stats = []
     for _ in range(n_boot):
         if groups is None:
             wp = np.bincount(rng.integers(0, len(pos), len(pos)), minlength=len(pos))
@@ -119,10 +105,58 @@ def auroc_ci(
             drawn = np.bincount(rng.integers(0, n_groups, n_groups), minlength=n_groups)
             wp, wn = drawn[gid[pos]], drawn[gid[neg]]
             if wp.sum() == 0 or wn.sum() == 0:
-                continue  # resample with one class only: AUROC undefined
-        stats.append(wp @ wins @ wn / (wp.sum() * wn.sum()))
+                continue
+        yield wp, wn
+
+
+def _pair_wins(confidences, labels) -> np.ndarray:
+    """AUROC = mean over (correct, incorrect) pairs of 1 if the correct row scores
+    higher, 0.5 on a tie. A resample only reweights rows, so score every pair
+    once; each draw is then two matrix products."""
+    conf = np.asarray(confidences, dtype=float)
+    lab = np.asarray(labels)
+    cp, cn = conf[lab == 1][:, None], conf[lab == 0][None, :]
+    return (cp > cn) + 0.5 * (cp == cn)
+
+
+def _weighted_auroc(wins: np.ndarray, wp: np.ndarray, wn: np.ndarray) -> float:
+    return wp @ wins @ wn / (wp.sum() * wn.sum())
+
+
+def auroc_ci(
+    confidences: Sequence[float], labels: Sequence[int],
+    groups: Optional[Sequence] = None,
+    n_boot: int = 2000, alpha: float = 0.05, seed: int = 0,
+) -> tuple[float, float]:
+    """Percentile bootstrap (1 - alpha) interval for AUROC, resampling ``groups``
+    (passages) when given. With few incorrect rows (the Phase 0 sheet has 20)
+    the interval is wide, and that width is the point."""
+    lab = np.asarray(labels)
+    if lab.min() == lab.max():
+        return float("nan"), float("nan")
+    wins = _pair_wins(confidences, lab)
+    stats = [_weighted_auroc(wins, wp, wn)
+             for wp, wn in _resample_weights(lab, groups, n_boot, seed)]
     lo, hi = np.quantile(stats, [alpha / 2, 1 - alpha / 2])
     return float(lo), float(hi)
+
+
+def auroc_diff_ci(
+    conf_a: Sequence[float], conf_b: Sequence[float], labels: Sequence[int],
+    groups: Optional[Sequence] = None,
+    n_boot: int = 2000, alpha: float = 0.05, seed: int = 0,
+) -> tuple[float, float, float]:
+    """AUROC(a) - AUROC(b) with a paired bootstrap interval: both signals are
+    scored on the same draws, so the shared luck of the sample cancels out.
+    Returns (difference, low, high)."""
+    lab = np.asarray(labels)
+    if lab.min() == lab.max():
+        return float("nan"), float("nan"), float("nan")
+    wa, wb = _pair_wins(conf_a, lab), _pair_wins(conf_b, lab)
+    diffs = [_weighted_auroc(wa, wp, wn) - _weighted_auroc(wb, wp, wn)
+             for wp, wn in _resample_weights(lab, groups, n_boot, seed)]
+    lo, hi = np.quantile(diffs, [alpha / 2, 1 - alpha / 2])
+    return float(auroc(conf_a, lab) - auroc(conf_b, lab)), float(lo), float(hi)
 
 
 def gate(auroc_value: float) -> str:
@@ -188,6 +222,13 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int],
     best_name = max(finite, key=finite.get) if finite else None
     best_auroc = finite[best_name] if best_name else float("nan")
 
+    # Is the winner really better, or is that noise? Paired against each other.
+    vs_best = {}
+    if best_name:
+        for name in rows:
+            if name != best_name:
+                vs_best[name] = auroc_diff_ci(signals[best_name], signals[name], lab, groups)
+
     verdict = {
         "undefined": "undefined (need both correct and incorrect labels)",
         "GO": "GO: signal is real, proceed to the full pipeline",
@@ -202,5 +243,6 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int],
         "per_signal": rows,
         "best_signal": best_name,
         "best_auroc": best_auroc,
+        "best_minus_other_auroc_ci95": vs_best,
         "verdict": verdict,
     }

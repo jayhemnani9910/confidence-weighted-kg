@@ -76,6 +76,16 @@ def main() -> None:
           f"the base rate gives Brier {report['brier_base_rate']:.3f}.")
     print(f"best signal: {report['best_signal']}  "
           f"(AUROC {report['best_auroc']:.3f})")
+    for name, (d, lo, hi) in report["best_minus_other_auroc_ci95"].items():
+        sure = "clearly better" if lo > 0 else "not clearly better"
+        print(f"  {report['best_signal']} - {name}: {d:+.3f} [{lo:+.2f}, {hi:+.2f}] ({sure})")
+    for name, m in report["per_signal"].items():
+        lo, hi = m["auroc_ci95"]
+        lines = [x for x in (0.60, 0.70) if lo < x <= hi]
+        if lines:
+            word = "lines" if len(lines) > 1 else "line"
+            print(f"  note: {name}'s interval crosses the {' and '.join(map(str, lines))} "
+                  f"gate {word}, so its gate could flip with more labels")
     report["by_kind"] = {}
     for kind, names in SIGNAL_KINDS.items():
         scored = {n: report["per_signal"][n]["auroc"] for n in names if n in report["per_signal"]}
@@ -85,6 +95,13 @@ def main() -> None:
         report["by_kind"][kind] = {"best_signal": best, "auroc": scored[best],
                                    "gate": gate(scored[best])}
         print(f"  {kind}: {gate(scored[best])} ({best}, AUROC {scored[best]:.3f})")
+    gates = {k: v["gate"] for k, v in report["by_kind"].items()}
+    passed = [k.split(" (")[0] for k, g in gates.items() if g == "GO"]
+    if passed and len(passed) < len(gates):
+        # The overall gate takes any signal; say which kind it rests on.
+        failed = [f"{k.split(' (')[0]} {g}" for k, g in gates.items() if g != "GO"]
+        report["verdict"] += (f" (on {' and '.join(passed)} only; "
+                              f"{'; '.join(failed)} on this sample)")
     print(f"VERDICT: {report['verdict']}\n")
 
     out = DATA / "crux_result.json"
