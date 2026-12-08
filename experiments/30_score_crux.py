@@ -47,13 +47,16 @@ def main() -> None:
     print(f"\nlabeled triples: {report['n']}   "
           f"correct rate: {report['base_rate_correct']:.2f}\n")
     print(f"{'signal':14s} {'AUROC':>7s} {'95% CI':>13s} {'gate':>8s} "
-          f"{'ECE':>7s} {'Brier':>7s} {'AURC':>7s}")
-    print("-" * 70)
+          f"{'ECE':>7s} {'ECE cal':>7s} {'Brier':>7s} {'Br cal':>7s} {'AURC':>7s}")
+    print("-" * 86)
     for name, m in report["per_signal"].items():
         lo, hi = m["auroc_ci95"]
         print(f"{name:14s} {m['auroc']:7.3f} {f'[{lo:.2f}, {hi:.2f}]':>13s} "
-              f"{m['gate']:>8s} {m['ece']:7.3f} {m['brier']:7.3f} {m['aurc']:7.3f}")
-    print("-" * 70)
+              f"{m['gate']:>8s} {m['ece']:7.3f} {m['ece_platt_cv']:7.3f} "
+              f"{m['brier']:7.3f} {m['brier_platt_cv']:7.3f} {m['aurc']:7.3f}")
+    print("-" * 86)
+    print("cal = after Platt scaling fitted out-of-fold (5-fold CV). Always guessing "
+          f"the base rate gives Brier {report['brier_base_rate']:.3f}.")
     print(f"best signal: {report['best_signal']}  "
           f"(AUROC {report['best_auroc']:.3f})")
     print(f"VERDICT: {report['verdict']}\n")

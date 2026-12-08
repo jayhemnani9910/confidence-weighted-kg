@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from src.metrics import aurc, auroc, auroc_ci, brier, crux_report, ece, gate
+from src.metrics import aurc, auroc, auroc_ci, brier, crux_report, ece, gate, platt_cv
 
 
 def test_auroc_perfect_reversed_and_one_class():
@@ -76,3 +76,14 @@ def test_gate_per_signal():
     assert r["per_signal"]["good"]["gate"] == "GO"
     assert r["per_signal"]["bad"]["gate"] == "NO-GO"
     assert r["verdict"].startswith("GO")
+
+
+def test_platt_cv_fixes_overconfidence_out_of_fold():
+    rng = np.random.default_rng(2)
+    n = 2000
+    p = rng.uniform(0.3, 0.9, n)          # true correctness probability
+    lab = (rng.random(n) < p).astype(int)
+    overconfident = np.clip(p + 0.09, 0, 1)
+    cal = platt_cv(overconfident, lab)
+    assert ece(cal, lab) < ece(overconfident, lab) / 2
+    assert np.isnan(platt_cv([0.2, 0.9, 0.8], [1, 1, 0])).all()  # one negative: no folds

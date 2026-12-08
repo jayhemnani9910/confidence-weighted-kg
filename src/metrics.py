@@ -9,7 +9,9 @@ from __future__ import annotations
 from typing import Sequence
 
 import numpy as np
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
+from sklearn.model_selection import StratifiedKFold
 
 
 def auroc(confidences: Sequence[float], labels: Sequence[int]) -> float:
@@ -122,6 +124,26 @@ def gate(auroc_value: float) -> str:
     return "NO-GO"
 
 
+def platt_cv(
+    confidences: Sequence[float], labels: Sequence[int], k: int = 5, seed: int = 0
+) -> np.ndarray:
+    """Out-of-fold Platt scaling: each row's calibrated confidence comes from a
+    logistic fit on the other folds, so ECE on the result is not scored on the
+    rows it was fitted to. Fits on the logit of the clipped confidence, which
+    keeps a raw signal that is already calibrated unchanged (slope 1, bias 0)."""
+    conf = np.clip(np.asarray(confidences, dtype=float), 1e-6, 1 - 1e-6)
+    lab = np.asarray(labels)
+    x = np.log(conf / (1 - conf)).reshape(-1, 1)
+    k = min(k, int(np.bincount(lab, minlength=2).min()))
+    if k < 2:
+        return np.full(len(lab), np.nan)
+    out = np.empty(len(lab))
+    for train, test in StratifiedKFold(k, shuffle=True, random_state=seed).split(x, lab):
+        model = LogisticRegression(C=1e6).fit(x[train], lab[train])
+        out[test] = model.predict_proba(x[test])[:, 1]
+    return out
+
+
 def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> dict:
     """Score every candidate confidence signal and apply the go/no-go gate.
 
@@ -139,6 +161,12 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> d
             "brier": brier(conf, lab),
             "aurc": aurc(conf, lab),
         }
+        # Calibrated ECE alone flatters a useless signal (always predicting the
+        # base rate scores ~0), so report calibrated Brier next to it.
+        calibrated = platt_cv(conf, lab)
+        ok = np.isfinite(calibrated).all()
+        rows[name]["ece_platt_cv"] = ece(calibrated, lab) if ok else float("nan")
+        rows[name]["brier_platt_cv"] = brier(calibrated, lab) if ok else float("nan")
         rows[name]["gate"] = gate(rows[name]["auroc"])
 
     finite = {n: r["auroc"] for n, r in rows.items() if np.isfinite(r["auroc"])}
@@ -155,6 +183,7 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> d
     return {
         "n": int(len(lab)),
         "base_rate_correct": base_rate,
+        "brier_base_rate": base_rate * (1 - base_rate),
         "per_signal": rows,
         "best_signal": best_name,
         "best_auroc": best_auroc,
