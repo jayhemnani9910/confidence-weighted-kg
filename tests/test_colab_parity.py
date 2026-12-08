@@ -40,3 +40,21 @@ def test_parsers_agree_on_the_same_triples():
     b = [(t["subject"], t["relation"], t["object"], t["conf_mean"], t["conf_min"])
          for t in colab.parse_and_score(pipe, lps)]
     assert a == b
+
+
+def test_has_labels_guards_hand_labels(tmp_path):
+    sheet = tmp_path / "to_label.csv"
+    assert not colab.has_labels(sheet)
+    sheet.write_text("label,subject\n,a\n,b\n")
+    assert not colab.has_labels(sheet)
+    sheet.write_text("label,subject\n,a\n1,b\n")
+    assert colab.has_labels(sheet)
+
+
+def test_main_refuses_before_loading_anything(tmp_path, monkeypatch):
+    sheet = tmp_path / "to_label.csv"
+    sheet.write_text("label,subject\n0,a\n")
+    monkeypatch.setattr("sys.argv", ["colab_phase0.py", "--out", str(sheet)])
+    with pytest.raises(SystemExit, match="already has labels"):
+        colab.main()
+    assert sheet.read_text() == "label,subject\n0,a\n"

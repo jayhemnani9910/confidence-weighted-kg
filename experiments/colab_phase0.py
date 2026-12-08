@@ -21,6 +21,7 @@ The confidence math and parsing mirror src/confidence.py and src/extract.py.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import re
@@ -121,6 +122,14 @@ def incremental_pieces(tok, ids):
     return pieces
 
 
+def has_labels(path):
+    """True if the CSV at ``path`` exists and any row has a filled `label`."""
+    if not Path(path).exists():
+        return False
+    with open(path, newline="") as f:
+        return any((row.get("label") or "").strip() for row in csv.DictReader(f))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n_passages", type=int, default=60)
@@ -129,6 +138,10 @@ def main():
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--out", default="to_label.csv")
     args = ap.parse_args()
+    # Checked before the GPU work, so a labeled sheet is never overwritten.
+    if has_labels(args.out):
+        raise SystemExit(f"{args.out} already has labels in it. Refusing to overwrite "
+                         "hand-applied work. Pass a different --out.")
 
     import pandas as pd
     import torch
