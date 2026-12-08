@@ -10,11 +10,16 @@ Output: prints a table + verdict, saves data/crux_result.json
 
 from __future__ import annotations
 
+import hashlib
 import json
+import platform
+import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+import sklearn
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -38,8 +43,28 @@ SIGNAL_KINDS = {
 }
 
 
+def manifest(sheet: Path) -> dict:
+    """What this result was computed from, so it can be replayed and checked."""
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                                text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    return {
+        "input": sheet.name,
+        "input_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        "git_commit": commit,
+        "python": platform.python_version(),
+        "numpy": np.__version__, "pandas": pd.__version__, "scikit-learn": sklearn.__version__,
+    }
+
+
 def main() -> None:
-    df = pd.read_csv(DATA / "to_label.csv")
+    sheet = DATA / "to_label.csv"
+    if not sheet.exists():
+        sys.exit(f"No labeling sheet at {sheet}. Make it with 20_make_labeling_sheet.py "
+                 "(or colab_phase0.py) and fill the `label` column first.")
+    df = pd.read_csv(sheet)
     df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1", "0.0", "1.0"})].copy()
     if df.empty:
         sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
@@ -105,6 +130,7 @@ def main() -> None:
                               f"{'; '.join(failed)} on this sample)")
     print(f"VERDICT: {report['verdict']}\n")
 
+    report["manifest"] = manifest(sheet)
     out = DATA / "crux_result.json"
     out.write_text(json.dumps(report, indent=2))
     print(f"saved -> {out}")

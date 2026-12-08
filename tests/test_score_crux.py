@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 _path = Path(__file__).resolve().parents[1] / "experiments" / "30_score_crux.py"
 _spec = importlib.util.spec_from_file_location("score_crux", _path)
@@ -66,3 +67,20 @@ def test_warns_on_few_incorrect_rows(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(score_crux, "DATA", tmp_path)
     score_crux.main()
     assert "only 1 incorrect rows" in capsys.readouterr().err
+
+
+def test_missing_sheet_is_one_clear_message(tmp_path, monkeypatch):
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    with pytest.raises(SystemExit, match="No labeling sheet"):
+        score_crux.main()
+
+
+def test_result_records_input_hash_and_versions(tmp_path, monkeypatch):
+    import hashlib
+    pd.DataFrame({"label": [1, 0], "conf_mean": [0.9, 0.1], "conf_min": [0.9, 0.1],
+                  "p_true": [0.9, 0.1]}).to_csv(tmp_path / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main()
+    m = json.loads((tmp_path / "crux_result.json").read_text())["manifest"]
+    assert m["input_sha256"] == hashlib.sha256((tmp_path / "to_label.csv").read_bytes()).hexdigest()
+    assert m["numpy"] and m["pandas"] and m["scikit-learn"]
