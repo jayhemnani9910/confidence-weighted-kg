@@ -120,8 +120,11 @@ def main() -> None:
           f"the base rate (also out-of-fold) gives Brier {report['brier_base_rate_cv']:.3f}.")
     print(f"best signal: {report['best_signal']}  "
           f"(AUROC {report['best_auroc']:.3f})")
+    if report["best_minus_other_auroc_ci95"]:
+        print("  paired differences (exploratory: the best signal was picked on these "
+              "same labels, and the intervals are not adjusted for that):")
     for name, (d, lo, hi) in report["best_minus_other_auroc_ci95"].items():
-        sure = "clearly better" if lo > 0 else "not clearly better"
+        sure = "interval above 0" if lo > 0 else "interval includes 0"
         print(f"  {report['best_signal']} - {name}: {d:+.3f} [{lo:+.2f}, {hi:+.2f}] ({sure})")
     for name, m in report["per_signal"].items():
         lo, hi = m["auroc_ci95"]
