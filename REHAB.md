@@ -14,13 +14,13 @@ CPU only. No network, no GPU, no model download. Reads the hand-labeled
 ## What success looks like
 Exits 0. Prints a 3-row table (mean_logprob, min_logprob, p_true) with AUROC,
 ECE, Brier and AURC columns, then a best signal line and a VERDICT line.
-On the labels committed today: 178 labeled triples, correct rate 0.89, best
-signal `p_true` at AUROC 0.856, verdict "GO". Writes `data/crux_result.json`
-with those same numbers.
+On the hand labels in `data/to_label.csv` (gitignored, not in git, local copy
+only): 178 labeled triples, correct rate 0.89, best signal `p_true` at AUROC
+0.856, verdict "GO". Writes `data/crux_result.json` with those same numbers.
 
 ## Test command
-None. There is no test suite. The closest thing is the self-test at the bottom
-of `src/extract.py`, run with `python3 -m src.extract` from the repo root.
+`python3 -m pytest -q` from the repo root (CPU only, about a second). The
+self-test at the bottom of `src/extract.py` still runs with `python3 -m src.extract`.
 
 ## Do not run
 - `experiments/10_run_extraction_gpu.py` - needs a GPU and downloads a 4.5GB
