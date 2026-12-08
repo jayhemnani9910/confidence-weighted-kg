@@ -95,7 +95,7 @@ def _resample_weights(labels, groups, n_boot: int, seed: int):
     pos, neg = np.flatnonzero(lab == 1), np.flatnonzero(lab == 0)
     rng = np.random.default_rng(seed)
     if groups is not None:
-        _, gid = np.unique(np.asarray(groups), return_inverse=True)
+        _, gid = np.unique(np.asarray(groups).astype(str), return_inverse=True)
         n_groups = gid.max() + 1
     for _ in range(n_boot):
         if groups is None:
@@ -177,7 +177,7 @@ def _cv_folds(labels, groups, k: int, seed: int):
     lab = np.asarray(labels)
     k = min(k, int(np.bincount(lab, minlength=2).min()))
     if groups is not None:
-        k = min(k, len(np.unique(np.asarray(groups))))
+        k = min(k, len(np.unique(np.asarray(groups).astype(str))))
     if k < 2:
         return None
     x = np.zeros((len(lab), 1))

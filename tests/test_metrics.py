@@ -172,3 +172,9 @@ def test_base_rate_cv_uses_only_other_folds():
     oof = base_rate_cv(lab, groups, k=2)
     # Passage a is predicted with b's rate and the other way round.
     assert np.allclose(oof[:10], 0.5) and np.allclose(oof[10:], 0.8)
+
+
+def test_blank_group_id_does_not_crash():
+    groups = ["p1", "p1", float("nan"), "p2", "p2", "p3"]
+    lo, hi = auroc_ci([.9, .8, .3, .2, .7, .1], [1, 1, 0, 0, 1, 0], groups, n_boot=200)
+    assert lo <= hi
