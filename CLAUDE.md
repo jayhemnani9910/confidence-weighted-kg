@@ -6,6 +6,7 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 
 ## Commands (verified)
 - Setup: `uv venv .venv && uv pip install -r requirements.txt pytest`
+- Tests: `.venv/bin/python -m pytest -q` (18 tests, CPU, ~1 s)
 - Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
 - Score the gate: `.venv/bin/python experiments/30_score_crux.py`
   needs `data/to_label.csv` (hand labels, gitignored, not in git)
@@ -21,6 +22,7 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - `experiments/NN_*.py` pipeline steps in order 00, 10, 20, 30
 - `experiments/colab_phase0.py` self-contained HF transformers version (pipe-separated,
   Qwen2.5-3B). This is what produced the current labeled data, not `src/extract.py`.
+- `tests/` pytest: metrics, confidence, parser, colab parity, scoring script
 - `data/` generated and hand-labeled files, gitignored
 
 ## Conventions
@@ -34,7 +36,8 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Current labels: 178 rows, 20 negatives, all passages from one SQuAD article
   (Super Bowl 50). Treat AUROC numbers as small-sample.
 - `colab_phase0.py` duplicates the parser and confidence math (it must run as one
-  uploaded file). A fix in `src/` must be mirrored there by hand.
+  uploaded file). A fix in `src/` must be mirrored there by hand;
+  `tests/test_colab_parity.py` fails when they drift.
 
 After a change that alters how to run it, the layout, or behaviour, update this file,
 .claude/agents/ and README in the same commit.

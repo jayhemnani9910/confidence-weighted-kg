@@ -53,7 +53,7 @@ experiments/00_prepare_sample.py   build passage sample (CPU)
 experiments/10_run_extraction_gpu.py  extract triples (GPU)
 experiments/20_make_labeling_sheet.py  triples -> labeling CSV (CPU)
 experiments/30_score_crux.py       labeled CSV -> go/no-go verdict (CPU)
+tests/                        pytest suite for the CPU logic
 ```
 
-The CPU logic is self-testing: `python -m src.extract` and the modules under
-`src/` run without a GPU.
+The CPU logic is tested without a GPU: `python -m pytest -q`.

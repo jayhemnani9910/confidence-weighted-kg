@@ -1,0 +1,48 @@
+import math
+
+import numpy as np
+
+from src.metrics import aurc, auroc, brier, crux_report, ece
+
+
+def test_auroc_perfect_reversed_and_one_class():
+    labels = [0, 0, 1, 1]
+    assert auroc([0.1, 0.2, 0.8, 0.9], labels) == 1.0
+    assert auroc([0.9, 0.8, 0.2, 0.1], labels) == 0.0
+    assert math.isnan(auroc([0.1, 0.9], [1, 1]))
+
+
+def test_ece_zero_when_calibrated_and_known_value():
+    # 10 rows at 0.8 confidence, 8 correct: perfectly calibrated.
+    conf = [0.8] * 10
+    assert ece(conf, [1] * 8 + [0] * 2) == 0.0
+    # All confident at 1.0, half wrong -> gap 0.5.
+    assert ece([1.0] * 4, [1, 1, 0, 0]) == 0.5
+
+
+def test_brier_matches_definition():
+    conf, lab = [0.9, 0.2, 0.6], [1, 0, 0]
+    expected = np.mean([(0.9 - 1) ** 2, 0.2 ** 2, 0.6 ** 2])
+    assert abs(brier(conf, lab) - expected) < 1e-12
+
+
+def test_aurc_lower_for_better_ranking():
+    labels = [1, 1, 1, 0]
+    good = aurc([0.9, 0.8, 0.7, 0.1], labels)
+    bad = aurc([0.1, 0.8, 0.7, 0.9], labels)
+    # Risk is 0 until the wrong row enters at full coverage: one trapezoid of
+    # width 0.25 rising from 0 to 0.25.
+    assert good == 0.03125
+    assert bad > good
+
+
+def test_crux_report_gate_thresholds():
+    labels = [0, 0, 1, 1, 1, 1]
+    perfect = [0.1, 0.2, 0.7, 0.8, 0.9, 0.95]
+    r = crux_report({"perfect": perfect}, labels)
+    assert r["best_signal"] == "perfect"
+    assert r["verdict"].startswith("GO")
+    # AUROC 0.5: each negative ties-out half the positives.
+    flat = [0.5] * 6
+    assert crux_report({"flat": flat}, labels)["verdict"].startswith("NO-GO")
+    assert crux_report({"x": [0.5, 0.5]}, [1, 1])["verdict"].startswith("undefined")
