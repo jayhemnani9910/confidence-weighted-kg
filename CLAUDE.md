@@ -1,0 +1,40 @@
+# confidence-weighted-kg
+
+Research experiment: does a local LLM's token logprob, captured while it extracts a
+knowledge-graph triple, predict whether the triple is correct? Only Phase 0 (the
+go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
+
+## Commands (verified)
+- Setup: `uv venv .venv && uv pip install -r requirements.txt pytest`
+- Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
+- Score the gate: `.venv/bin/python experiments/30_score_crux.py`
+  needs `data/to_label.csv` (hand labels, gitignored, not in git)
+- Lint: `uvx ruff check .`
+- Types: `uvx pyright --pythonpath .venv/bin/python src experiments`
+- Do not run here: `10_run_extraction_gpu.py`, `colab_phase0.py` (GPU + model
+  download), `00_prepare_sample.py` (network).
+
+## Layout
+- `src/confidence.py` logprobs -> [0,1] confidence, token-span alignment
+- `src/metrics.py` AUROC, ECE, Brier, AURC, `crux_report` gate
+- `src/extract.py` vLLM extraction (tab-separated triples) + P(True)
+- `experiments/NN_*.py` pipeline steps in order 00, 10, 20, 30
+- `experiments/colab_phase0.py` self-contained HF transformers version (pipe-separated,
+  Qwen2.5-3B). This is what produced the current labeled data, not `src/extract.py`.
+- `data/` generated and hand-labeled files, gitignored
+
+## Conventions
+- Every confidence signal is a float in [0,1]; metrics take (confidences, labels).
+- GPU-only imports (vllm, torch, transformers) are lazy, inside functions.
+- Scripts find the repo with `Path(__file__).resolve().parents[1]`.
+- Plain prose docstrings, no type-checker strictness.
+
+## Gotchas
+- `data/to_label.csv` holds hand labels. Never overwrite it. Step 20 refuses to.
+- Current labels: 178 rows, 20 negatives, all passages from one SQuAD article
+  (Super Bowl 50). Treat AUROC numbers as small-sample.
+- `colab_phase0.py` duplicates the parser and confidence math (it must run as one
+  uploaded file). A fix in `src/` must be mirrored there by hand.
+
+After a change that alters how to run it, the layout, or behaviour, update this file,
+.claude/agents/ and README in the same commit.
