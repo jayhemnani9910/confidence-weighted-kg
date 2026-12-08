@@ -15,6 +15,7 @@ Confidence signals captured for the Phase 0 comparison:
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, asdict
 from typing import Optional, Sequence
 
@@ -74,7 +75,8 @@ def parse_and_score(
     triples: list[Triple] = []
     cursor = 0  # char offset, so repeated lines map to distinct token spans
     for line in full.splitlines(keepends=True):
-        bare = line.strip()
+        # Drop a leading list marker ("- ", "* ", "1. ", "2) "), as colab_phase0.py does.
+        bare = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line.strip())
         line_len = len(line)
         if not bare or "\t" not in bare:
             cursor += line_len
