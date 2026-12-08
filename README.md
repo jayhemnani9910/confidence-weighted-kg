@@ -42,8 +42,8 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
    python experiments/30_score_crux.py
    ```
 
-Each signal gets its own gate and a 95% bootstrap interval on its AUROC (correct
-and incorrect rows resampled separately). The overall verdict uses the best
+Each signal gets its own gate and a 95% bootstrap interval on its AUROC
+(whole passages resampled, since triples from one passage are not independent). The overall verdict uses the best
 signal and tells us whether to proceed to Phase 1 (the full graph pipeline).
 The table also shows ECE and Brier after Platt scaling fitted out-of-fold, next
 to the Brier of always guessing the base rate: a signal that cannot beat that

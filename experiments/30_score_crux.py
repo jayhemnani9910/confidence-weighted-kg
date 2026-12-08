@@ -42,7 +42,8 @@ def main() -> None:
             # Fill any missing confidences with 0 (treated as least confident).
             signals[name] = df[col].fillna(0.0).to_numpy()
 
-    report = crux_report(signals, labels)
+    groups = df["passage_id"].to_numpy() if "passage_id" in df else None
+    report = crux_report(signals, labels, groups)
 
     print(f"\nlabeled triples: {report['n']}   "
           f"correct rate: {report['base_rate_correct']:.2f}\n")
@@ -55,6 +56,8 @@ def main() -> None:
               f"{m['gate']:>8s} {m['ece']:7.3f} {m['ece_platt_cv']:7.3f} "
               f"{m['brier']:7.3f} {m['brier_platt_cv']:7.3f} {m['aurc']:7.3f}")
     print("-" * 86)
+    if groups is not None:
+        print("95% CI: bootstrap over passages, since triples from one passage are not independent.")
     print("cal = after Platt scaling fitted out-of-fold (5-fold CV). Always guessing "
           f"the base rate gives Brier {report['brier_base_rate']:.3f}.")
     print(f"best signal: {report['best_signal']}  "

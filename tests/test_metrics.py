@@ -87,3 +87,19 @@ def test_platt_cv_fixes_overconfidence_out_of_fold():
     cal = platt_cv(overconfident, lab)
     assert ece(cal, lab) < ece(overconfident, lab) / 2
     assert np.isnan(platt_cv([0.2, 0.9, 0.8], [1, 1, 0])).all()  # one negative: no folds
+
+
+def test_auroc_ci_by_group_is_wider_when_groups_are_clustered():
+    # 10 passages; whole passages are easy (all correct, high conf) or hard.
+    rng = np.random.default_rng(4)
+    conf, lab, grp = [], [], []
+    for g in range(10):
+        easy = g % 2 == 0
+        for _ in range(15):
+            lab.append(int(rng.random() < (0.95 if easy else 0.6)))
+            conf.append(float(np.clip((0.8 if easy else 0.5) + rng.normal(0, 0.1), 0, 1)))
+            grp.append(f"p{g}")
+    lo_r, hi_r = auroc_ci(conf, lab)
+    lo_g, hi_g = auroc_ci(conf, lab, grp)
+    assert lo_g <= auroc(conf, lab) <= hi_g
+    assert (hi_g - lo_g) > (hi_r - lo_r)

@@ -6,7 +6,7 @@ All functions take ``confidences`` in [0, 1] and binary ``labels`` (1 = correct)
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Optional, Sequence
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -86,13 +86,16 @@ def aurc(confidences: Sequence[float], labels: Sequence[int]) -> float:
 
 def auroc_ci(
     confidences: Sequence[float], labels: Sequence[int],
+    groups: Optional[Sequence] = None,
     n_boot: int = 2000, alpha: float = 0.05, seed: int = 0,
 ) -> tuple[float, float]:
     """Percentile bootstrap (1 - alpha) interval for AUROC.
 
-    Resamples correct and incorrect rows separately so every resample has both
-    classes and the class balance of the real labels. With few incorrect rows
-    (the Phase 0 sheet has 20) the interval is wide, and that width is the point."""
+    With ``groups`` (e.g. passage ids) whole groups are resampled, because
+    triples from one passage are not independent: an easy passage yields many
+    correct triples at once. Without groups, correct and incorrect rows are
+    resampled separately. With few incorrect rows (the Phase 0 sheet has 20) the
+    interval is wide, and that width is the point."""
     conf = np.asarray(confidences, dtype=float)
     lab = np.asarray(labels)
     pos, neg = np.flatnonzero(lab == 1), np.flatnonzero(lab == 0)
@@ -104,11 +107,20 @@ def auroc_ci(
     cp, cn = conf[pos][:, None], conf[neg][None, :]
     wins = (cp > cn) + 0.5 * (cp == cn)
     rng = np.random.default_rng(seed)
-    stats = np.empty(n_boot)
-    for b in range(n_boot):
-        wp = np.bincount(rng.integers(0, len(pos), len(pos)), minlength=len(pos))
-        wn = np.bincount(rng.integers(0, len(neg), len(neg)), minlength=len(neg))
-        stats[b] = wp @ wins @ wn / (len(pos) * len(neg))
+    if groups is not None:
+        _, gid = np.unique(np.asarray(groups), return_inverse=True)
+        n_groups = gid.max() + 1
+    stats = []
+    for _ in range(n_boot):
+        if groups is None:
+            wp = np.bincount(rng.integers(0, len(pos), len(pos)), minlength=len(pos))
+            wn = np.bincount(rng.integers(0, len(neg), len(neg)), minlength=len(neg))
+        else:
+            drawn = np.bincount(rng.integers(0, n_groups, n_groups), minlength=n_groups)
+            wp, wn = drawn[gid[pos]], drawn[gid[neg]]
+            if wp.sum() == 0 or wn.sum() == 0:
+                continue  # resample with one class only: AUROC undefined
+        stats.append(wp @ wins @ wn / (wp.sum() * wn.sum()))
     lo, hi = np.quantile(stats, [alpha / 2, 1 - alpha / 2])
     return float(lo), float(hi)
 
@@ -144,11 +156,14 @@ def platt_cv(
     return out
 
 
-def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> dict:
+def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int],
+                groups: Optional[Sequence] = None) -> dict:
     """Score every candidate confidence signal and apply the go/no-go gate.
 
     ``signals`` maps a signal name (e.g. "mean_logprob") to its [0, 1]
-    confidences. Returns per-signal metrics plus the best AUROC and a verdict.
+    confidences. ``groups`` (passage ids) makes the AUROC interval resample
+    passages instead of rows. Returns per-signal metrics plus the best AUROC and
+    a verdict.
     """
     lab = np.asarray(labels)
     base_rate = float(lab.mean()) if len(lab) else float("nan")
@@ -156,7 +171,7 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> d
     for name, conf in signals.items():
         rows[name] = {
             "auroc": auroc(conf, lab),
-            "auroc_ci95": auroc_ci(conf, lab),
+            "auroc_ci95": auroc_ci(conf, lab, groups),
             "ece": ece(conf, lab),
             "brier": brier(conf, lab),
             "aurc": aurc(conf, lab),
