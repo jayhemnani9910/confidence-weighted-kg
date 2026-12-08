@@ -168,7 +168,7 @@ def run_extraction(llm, passages: list[dict],
 
 def add_ptrue(llm, triples: list[Triple], passages_by_id: dict[str, str]) -> None:
     """Fill in the p_true signal for each triple via a Yes/No follow-up prompt."""
-    yes_tokens = {"Yes", " Yes", "yes", " yes", "YES"}
+    yes_tokens = {"Yes", " Yes", "yes", " yes"}  # same four as colab_phase0.py
     for t in triples:
         passage = passages_by_id.get(t.passage_id, "")
         gen = _chat(
