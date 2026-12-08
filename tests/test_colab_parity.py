@@ -66,3 +66,11 @@ def test_both_parsers_skip_table_header_and_divider():
     lps = [-0.1, -0.01, -0.2]
     assert [t["subject"] for t in colab.parse_and_score(pipe, lps)] == ["A"]
     assert [t.subject for t in parse_and_score(tab, lps)] == ["A"]
+
+
+def test_both_parsers_reject_an_empty_field():
+    pipe = ["A | | B | C\n", "| X | y | z |\n"]
+    tab = ["A\t\tB\tC\n", "X\ty\tz\n"]
+    lps = [-0.1, -0.2]
+    assert [t["subject"] for t in colab.parse_and_score(pipe, lps)] == ["X"]
+    assert [t.subject for t in parse_and_score(tab, lps)] == ["X"]

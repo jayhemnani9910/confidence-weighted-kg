@@ -9,7 +9,7 @@ Confidence signals captured for the Phase 0 comparison:
 - conf_mean : exp(mean token logprob) over the triple's generated tokens
 - conf_min  : exp(min token logprob) over the triple's generated tokens
 - p_true    : P("Yes") from a follow-up "is this correct?" prompt (Kadavath et al.)
-- verbalized: the model's self-reported 0-100 rating, rescaled to [0, 1]
+SPEC.md also lists a verbalized 0-100 self-rating; it is not built yet.
 """
 
 from __future__ import annotations
@@ -50,7 +50,6 @@ class Triple:
     conf_mean: Optional[float] = None
     conf_min: Optional[float] = None
     p_true: Optional[float] = None
-    verbalized: Optional[float] = None
     passage_id: Optional[str] = None
     raw_line: Optional[str] = None
 

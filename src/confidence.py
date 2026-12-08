@@ -82,18 +82,7 @@ def align_span_logprobs(
 
     idx = full.find(target, search_from_char)
     if idx < 0:
-        # Whitespace-insensitive fallback: collapse runs of spaces and retry.
-        squashed_full = " ".join(full.split())
-        squashed_target = " ".join(target.split())
-        jdx = squashed_full.find(squashed_target)
-        if jdx < 0:
-            return None
-        # Map back approximately by re-searching the first non-space token.
-        anchor = squashed_target.split(" ")[0]
-        idx = full.find(anchor, search_from_char)
-        if idx < 0:
-            return None
-        target = full[idx : idx + len(target)]
+        return None
 
     start_char = idx
     end_char = idx + len(target)

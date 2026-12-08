@@ -98,8 +98,10 @@ def parse_and_score(token_texts, token_logprobs, passage_id=None):
         if "|" not in bare:
             cursor += n
             continue
-        parts = [p.strip() for p in bare.split("|") if p.strip()]
-        if len(parts) < 3 or is_table_chrome(parts[:3]):
+        # Outer pipes are table borders; an empty field inside means a bad line,
+        # as in src/extract.py (dropping it would shift the fields).
+        parts = [p.strip() for p in bare.strip("|").split("|")]
+        if len(parts) < 3 or not all(parts[:3]) or is_table_chrome(parts[:3]):
             cursor += n
             continue
         span = align_span_logprobs(token_texts, token_logprobs, bare, cursor)
