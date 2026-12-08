@@ -2,9 +2,9 @@ __pycache__/
 *.pyc
 
 # Generated Phase 0 artifacts (regenerated locally / on the GPU runtime)
-data/*.jsonl
-data/*.csv
-data/*.json
+data/**/*.jsonl
+data/**/*.csv
+data/**/*.json
 !data/.gitkeep
 
 .proj/

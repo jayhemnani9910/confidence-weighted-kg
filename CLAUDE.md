@@ -5,8 +5,8 @@ knowledge-graph triple, predict whether the triple is correct? Only Phase 0 (the
 go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 
 ## Commands (verified)
-- Setup: `uv venv .venv && uv pip install -r requirements.txt pytest`
-- Tests: `.venv/bin/python -m pytest -q` (43 tests, CPU, ~3 s)
+- Setup: `uv venv .venv && uv pip install -r requirements.txt`
+- Tests: `.venv/bin/python -m pytest -q` (CPU, a few seconds)
 - Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
 - Score the gate: `.venv/bin/python experiments/30_score_crux.py`
   needs `data/to_label.csv` (hand labels, gitignored, not in git)
