@@ -175,6 +175,9 @@ def main():
     if has_labels(args.out):
         raise SystemExit(f"{args.out} already has labels in it. Refusing to overwrite "
                          "hand-applied work. Pass a different --out.")
+    if Path(args.out).with_suffix(".scores.csv").exists() and not Path(args.out).exists():
+        raise SystemExit(f"{Path(args.out).with_suffix('.scores.csv')} exists without its "
+                         "sheet; it may belong to a moved labeled sheet. Pass a different --out.")
 
     import torch
     from datasets import load_dataset

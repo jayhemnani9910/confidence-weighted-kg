@@ -155,3 +155,25 @@ def test_colab_second_out_in_same_folder_keeps_first_scores(tmp_path):
 def test_colab_writes_empty_tables_when_nothing_parsed(tmp_path):
     colab.write_blind([], str(tmp_path / "to_label.csv"))
     assert list(pd.read_csv(tmp_path / "to_label.csv").columns)[:2] == ["row_id", "label"]
+
+
+def test_moving_a_labeled_sheet_alone_does_not_lose_its_scores(tmp_path):
+    _old_sheet().to_csv(tmp_path / "old.csv", index=False)
+    make_sheet.blind(tmp_path / "old.csv", tmp_path)
+    (tmp_path / "to_label.csv").rename(tmp_path / "run1.csv")
+    before = (tmp_path / "to_label.scores.csv").read_text()
+    with pytest.raises(SystemExit, match="exists without its sheet"):
+        make_sheet.blind(tmp_path / "old.csv", tmp_path)
+    assert (tmp_path / "to_label.scores.csv").read_text() == before
+
+
+def test_mismatch_message_shows_both_values(tmp_path, monkeypatch):
+    _old_sheet().to_csv(tmp_path / "old.csv", index=False)
+    make_sheet.blind(tmp_path / "old.csv", tmp_path)
+    sheet = pd.read_csv(tmp_path / "to_label.csv")
+    sheet["label"] = [1, 1, 0, 0, 1, 0]
+    sheet.loc[1, "object"] = "7-Feb-16"
+    sheet.to_csv(tmp_path / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    with pytest.raises(SystemExit, match="sheet '7-Feb-16', scores 'y'"):
+        score_crux.main()

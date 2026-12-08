@@ -93,8 +93,12 @@ def join_scores(df: pd.DataFrame, scores_path: Path) -> pd.DataFrame:
         b = merged[f"{col}_scores"].astype(str).str.strip()
         bad = merged.loc[a != b, "row_id"].tolist()
         if bad:
+            first = merged.loc[a != b].iloc[0]
             sys.exit(f"{scores_path} does not match the sheet: `{col}` differs on row_id "
-                     f"{bad[:5]}. Scores from another run?")
+                     f"{bad[:5]}. First: sheet {first[col]!r}, scores "
+                     f"{first[f'{col}_scores']!r}. Scores from another run, or a "
+                     "spreadsheet app reformatted a cell (dates, money)? Fix the cell "
+                     "back, or save the sheet without type conversion.")
     return merged
 
 

@@ -53,11 +53,16 @@ def write_pair(df: pd.DataFrame, out_dir: Path) -> None:
     sheet_path = out_dir / "to_label.csv"
     if has_labels(sheet_path):
         sys.exit(f"{sheet_path} already has labels in it. Refusing to overwrite and lose "
-                 "hand-applied work. Move or rename the existing file first if you "
-                 "really want a fresh sheet.")
+                 "hand-applied work. Move or rename it, together with its .scores.csv, "
+                 "first if you really want a fresh sheet.")
+    scores_path = sheet_path.with_suffix(".scores.csv")
+    if scores_path.exists() and not sheet_path.exists():
+        # Its sheet was moved away (as the message above asks) but the scores
+        # were not: they belong to that labeled sheet, so do not overwrite them.
+        sys.exit(f"{scores_path} exists without its sheet. If you moved to_label.csv, "
+                 "move its .scores.csv with it under the same new name first.")
     sheet, scores = split_sheet(df)
     out_dir.mkdir(parents=True, exist_ok=True)
-    scores_path = sheet_path.with_suffix(".scores.csv")
     scores.to_csv(scores_path, index=False)
     sheet.to_csv(sheet_path, index=False)
     print(f"wrote {len(sheet)} rows -> {sheet_path} (blind) and {scores_path}")
