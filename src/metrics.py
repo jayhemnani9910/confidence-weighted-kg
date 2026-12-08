@@ -82,6 +82,46 @@ def aurc(confidences: Sequence[float], labels: Sequence[int]) -> float:
     return _trapezoid(risk, coverage)
 
 
+def auroc_ci(
+    confidences: Sequence[float], labels: Sequence[int],
+    n_boot: int = 2000, alpha: float = 0.05, seed: int = 0,
+) -> tuple[float, float]:
+    """Percentile bootstrap (1 - alpha) interval for AUROC.
+
+    Resamples correct and incorrect rows separately so every resample has both
+    classes and the class balance of the real labels. With few incorrect rows
+    (the Phase 0 sheet has 20) the interval is wide, and that width is the point."""
+    conf = np.asarray(confidences, dtype=float)
+    lab = np.asarray(labels)
+    pos, neg = np.flatnonzero(lab == 1), np.flatnonzero(lab == 0)
+    if len(pos) == 0 or len(neg) == 0:
+        return float("nan"), float("nan")
+    # AUROC = mean over (correct, incorrect) pairs of 1 if the correct row scores
+    # higher, 0.5 on a tie. A resample only reweights rows, so score every pair
+    # once and turn each resample into per-row counts.
+    cp, cn = conf[pos][:, None], conf[neg][None, :]
+    wins = (cp > cn) + 0.5 * (cp == cn)
+    rng = np.random.default_rng(seed)
+    stats = np.empty(n_boot)
+    for b in range(n_boot):
+        wp = np.bincount(rng.integers(0, len(pos), len(pos)), minlength=len(pos))
+        wn = np.bincount(rng.integers(0, len(neg), len(neg)), minlength=len(neg))
+        stats[b] = wp @ wins @ wn / (len(pos) * len(neg))
+    lo, hi = np.quantile(stats, [alpha / 2, 1 - alpha / 2])
+    return float(lo), float(hi)
+
+
+def gate(auroc_value: float) -> str:
+    """SPEC.md gate on one AUROC: GO, MARGINAL, NO-GO, or undefined (NaN)."""
+    if not np.isfinite(auroc_value):
+        return "undefined"
+    if auroc_value >= 0.70:
+        return "GO"
+    if auroc_value >= 0.60:
+        return "MARGINAL"
+    return "NO-GO"
+
+
 def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> dict:
     """Score every candidate confidence signal and apply the go/no-go gate.
 
@@ -94,23 +134,23 @@ def crux_report(signals: dict[str, Sequence[float]], labels: Sequence[int]) -> d
     for name, conf in signals.items():
         rows[name] = {
             "auroc": auroc(conf, lab),
+            "auroc_ci95": auroc_ci(conf, lab),
             "ece": ece(conf, lab),
             "brier": brier(conf, lab),
             "aurc": aurc(conf, lab),
         }
+        rows[name]["gate"] = gate(rows[name]["auroc"])
 
     finite = {n: r["auroc"] for n, r in rows.items() if np.isfinite(r["auroc"])}
     best_name = max(finite, key=finite.get) if finite else None
     best_auroc = finite[best_name] if best_name else float("nan")
 
-    if not np.isfinite(best_auroc):
-        verdict = "undefined (need both correct and incorrect labels)"
-    elif best_auroc >= 0.70:
-        verdict = "GO: signal is real, proceed to the full pipeline"
-    elif best_auroc >= 0.60:
-        verdict = "MARGINAL: proceed with tempered expectations"
-    else:
-        verdict = "NO-GO: pivot the confidence source or report the negative result"
+    verdict = {
+        "undefined": "undefined (need both correct and incorrect labels)",
+        "GO": "GO: signal is real, proceed to the full pipeline",
+        "MARGINAL": "MARGINAL: proceed with tempered expectations",
+        "NO-GO": "NO-GO: pivot the confidence source or report the negative result",
+    }[gate(best_auroc)]
 
     return {
         "n": int(len(lab)),

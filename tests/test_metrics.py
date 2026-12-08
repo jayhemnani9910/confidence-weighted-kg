@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from src.metrics import aurc, auroc, brier, crux_report, ece
+from src.metrics import aurc, auroc, auroc_ci, brier, crux_report, ece, gate
 
 
 def test_auroc_perfect_reversed_and_one_class():
@@ -46,3 +46,33 @@ def test_crux_report_gate_thresholds():
     flat = [0.5] * 6
     assert crux_report({"flat": flat}, labels)["verdict"].startswith("NO-GO")
     assert crux_report({"x": [0.5, 0.5]}, [1, 1])["verdict"].startswith("undefined")
+
+
+def test_auroc_ci_brackets_point_and_narrows_with_more_data():
+    rng = np.random.default_rng(1)
+    def sample(n):
+        lab = rng.integers(0, 2, n)
+        conf = np.clip(0.5 + 0.2 * (lab - 0.5) + rng.normal(0, 0.15, n), 0, 1)
+        return conf, lab
+    c_small, l_small = sample(60)
+    c_big, l_big = sample(2000)
+    lo, hi = auroc_ci(c_small, l_small)
+    assert lo <= auroc(c_small, l_small) <= hi
+    lo_b, hi_b = auroc_ci(c_big, l_big, n_boot=300)
+    assert (hi_b - lo_b) < (hi - lo)
+    assert all(math.isnan(v) for v in auroc_ci([0.1, 0.9], [1, 1]))
+
+
+def test_auroc_ci_is_reproducible():
+    conf, lab = [0.2, 0.4, 0.6, 0.8, 0.3, 0.7], [0, 0, 1, 1, 1, 0]
+    assert auroc_ci(conf, lab) == auroc_ci(conf, lab)
+
+
+def test_gate_per_signal():
+    assert [gate(x) for x in (0.85, 0.70, 0.65, 0.59, float("nan"))] == [
+        "GO", "GO", "MARGINAL", "NO-GO", "undefined"]
+    r = crux_report({"good": [0.1, 0.2, 0.8, 0.9], "bad": [0.9, 0.8, 0.2, 0.1]},
+                    [0, 0, 1, 1])
+    assert r["per_signal"]["good"]["gate"] == "GO"
+    assert r["per_signal"]["bad"]["gate"] == "NO-GO"
+    assert r["verdict"].startswith("GO")

@@ -40,7 +40,9 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
    python experiments/30_score_crux.py
    ```
 
-The verdict tells us whether to proceed to Phase 1 (the full graph pipeline).
+Each signal gets its own gate and a 95% bootstrap interval on its AUROC (correct
+and incorrect rows resampled separately). The overall verdict uses the best
+signal and tells us whether to proceed to Phase 1 (the full graph pipeline).
 
 ## Layout
 
