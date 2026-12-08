@@ -78,7 +78,7 @@ def manifest(sheet: Path) -> dict:
 
 
 def join_scores(df: pd.DataFrame, scores_path: Path) -> pd.DataFrame:
-    """A blind sheet has no score columns: join them from scores.csv by row_id,
+    """A blind sheet has no score columns: join them from its .scores.csv by row_id,
     and stop if the triple text disagrees (scores from a different run). An old
     sheet that carries its own scores is returned as is."""
     if any(col in df for col in CANDIDATE_SIGNALS.values()):
@@ -88,7 +88,7 @@ def join_scores(df: pd.DataFrame, scores_path: Path) -> pd.DataFrame:
     scores = pd.read_csv(scores_path)
     merged = df.merge(scores, on="row_id", how="left", suffixes=("", "_scores"),
                       validate="one_to_one")
-    for col in ("subject", "relation", "object"):
+    for col in ("subject", "relation", "object", "passage_id"):
         a = merged[col].astype(str).str.strip()
         b = merged[f"{col}_scores"].astype(str).str.strip()
         bad = merged.loc[a != b, "row_id"].tolist()
@@ -103,7 +103,8 @@ def main() -> None:
     if not sheet.exists():
         sys.exit(f"No labeling sheet at {sheet}. Make it with 20_make_labeling_sheet.py "
                  "(or colab_phase0.py) and fill the `label` column first.")
-    df = join_scores(pd.read_csv(sheet), sheet.parent / "scores.csv")
+    scores_path = sheet.with_suffix(".scores.csv")
+    df = join_scores(pd.read_csv(sheet), scores_path)
     df = df[df["label"].apply(lambda x: str(x).strip() in {"0", "1", "0.0", "1.0"})].copy()
     if df.empty:
         sys.exit("No labeled rows found. Fill the `label` column with 1/0 first.")
@@ -180,6 +181,10 @@ def main() -> None:
     print(f"VERDICT: {report['verdict']}\n")
 
     report["manifest"] = manifest(sheet)
+    if not any(col in pd.read_csv(sheet, nrows=0) for col in CANDIDATE_SIGNALS.values()):
+        # Blind sheet: the scores came from the sidecar, so it decides the verdict too.
+        report["manifest"]["scores"] = scores_path.name
+        report["manifest"]["scores_sha256"] = hashlib.sha256(scores_path.read_bytes()).hexdigest()
     out = DATA / "crux_result.json"
     out.write_text(json.dumps(_finite_or_null(report), indent=2, allow_nan=False))
     print(f"saved -> {out}")

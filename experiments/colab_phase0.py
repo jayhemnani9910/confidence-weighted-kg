@@ -11,7 +11,7 @@ error, do Runtime -> Factory reset runtime first to get a clean environment:
     # upload this file, then:
     !python colab_phase0.py
 
-Produces `to_label.csv` (blind: no model scores shown), `scores.csv` (joined back
+Produces `to_label.csv` (blind: no model scores shown), `to_label.scores.csv` (joined back
 by row_id when scoring) and `to_label.generations.jsonl` (raw token pieces and
 logprobs per passage, for scoring other spans later without the GPU). Download all three and send it back for labeling, then score
 locally with `experiments/30_score_crux.py`.
@@ -146,18 +146,20 @@ def has_labels(path):
 
 def write_blind(rows, out):
     """Blind sheet at ``out`` (no scores, so they cannot sway the labels) and
-    scores.csv next to it. Same layout as 20_make_labeling_sheet.py."""
+    its scores beside it (to_label.csv -> to_label.scores.csv, so another --out in
+    the same folder never touches them). Same layout as 20_make_labeling_sheet.py."""
     import pandas as pd
 
     triple = ["subject", "relation", "object"]
-    df = pd.DataFrame(rows)
+    scores_cols = ["row_id", *triple, "passage_id", "conf_mean", "conf_min", "p_true"]
+    sheet_cols = ["row_id", "label", *triple, "passage_id", "title", "passage_text"]
+    df = pd.DataFrame(rows, columns=sorted(set(scores_cols + sheet_cols)))
     df["row_id"] = range(len(df))
     df["label"] = ""
-    df[["row_id", *triple, "passage_id", "conf_mean", "conf_min", "p_true"]].to_csv(
-        Path(out).with_name("scores.csv"), index=False)
-    df[["row_id", "label", *triple, "passage_id", "title", "passage_text"]].to_csv(
-        out, index=False)
-    print(f"wrote {len(df)} rows -> {out} (blind) and {Path(out).with_name('scores.csv')}")
+    scores_out = Path(out).with_suffix(".scores.csv")
+    df[scores_cols].to_csv(scores_out, index=False)
+    df[sheet_cols].to_csv(out, index=False)
+    print(f"wrote {len(df)} rows -> {out} (blind) and {scores_out}")
 
 
 def main():
@@ -246,13 +248,14 @@ def main():
         probs = torch.softmax(logits.float(), dim=-1)
         t["p_true"] = float(probs[yes_ids_t].sum())
 
-    # 4. write the blind labeling sheet and the scores, joined later by row_id
-    write_blind(rows, args.out)
+    # 4. raw generations first: they matter most when parsing found nothing
     gens_out = str(Path(args.out).with_suffix(".generations.jsonl"))
     with open(gens_out, "w") as f:
         for g in gens:
             f.write(json.dumps(g) + "\n")
     print(f"wrote {len(gens)} raw generations -> {gens_out}")
+    # 5. the blind labeling sheet and its scores, joined later by row_id
+    write_blind(rows, args.out)
 
 
 if __name__ == "__main__":

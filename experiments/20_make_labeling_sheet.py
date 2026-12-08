@@ -3,7 +3,7 @@
 Reads data/triples_raw.jsonl and data/sample_passages.jsonl and writes two files:
 - data/to_label.csv: row_id, an empty `label` column, the triple and its source
   passage. No model scores, so they cannot sway the labels.
-- data/scores.csv: row_id, the triple and its confidence signals. 30_score_crux.py
+- data/to_label.scores.csv: row_id, the triple and its confidence signals. 30_score_crux.py
   joins it back by row_id.
 You fill `label` with 1 (triple is correct per the passage) or 0 (incorrect).
 Label until there are at least ~50 incorrect rows (about 450 rows at the ~89%
@@ -11,7 +11,7 @@ correct rate seen so far); fewer gives a uselessly wide AUROC interval.
 
 To relabel an old sheet that showed the scores, blind it first:
     python experiments/20_make_labeling_sheet.py --blind data/to_label_v1.csv data/relabel
-writes data/relabel/to_label.csv (labels emptied) and data/relabel/scores.csv.
+writes data/relabel/to_label.csv (labels emptied) and data/relabel/to_label.scores.csv.
 """
 
 from __future__ import annotations
@@ -57,9 +57,10 @@ def write_pair(df: pd.DataFrame, out_dir: Path) -> None:
                  "really want a fresh sheet.")
     sheet, scores = split_sheet(df)
     out_dir.mkdir(parents=True, exist_ok=True)
-    scores.to_csv(out_dir / "scores.csv", index=False)
+    scores_path = sheet_path.with_suffix(".scores.csv")
+    scores.to_csv(scores_path, index=False)
     sheet.to_csv(sheet_path, index=False)
-    print(f"wrote {len(sheet)} rows -> {sheet_path} (blind) and {out_dir / 'scores.csv'}")
+    print(f"wrote {len(sheet)} rows -> {sheet_path} (blind) and {scores_path}")
 
 
 def main() -> None:
@@ -79,7 +80,8 @@ def main() -> None:
 
 def blind(src: Path, out_dir: Path) -> None:
     """Split an old sheet that shows the scores into a blind sheet and scores."""
-    write_pair(pd.read_csv(src), out_dir)
+    # As text: "NA" or "001" must reach the labeler exactly as the model wrote it.
+    write_pair(pd.read_csv(src, dtype=str, keep_default_na=False), out_dir)
 
 
 if __name__ == "__main__":

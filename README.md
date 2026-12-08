@@ -63,7 +63,7 @@ Next: a larger run across many articles (step 1 now takes ~100 passages, at most
    ```
    The sheet `data/to_label.csv` is blind: it shows the triple and passage but
    no model scores, so they cannot sway the labels. The scores go to
-   `data/scores.csv` and are joined back by `row_id` at scoring time; a scores
+   `data/to_label.scores.csv` and are joined back by `row_id` at scoring time; a scores
    file from another run is refused. To relabel an old sheet that showed the
    scores: `python experiments/20_make_labeling_sheet.py --blind OLD.csv OUT_DIR`.
 4. Human: open `data/to_label.csv`, fill the `label` column with `1` (triple is

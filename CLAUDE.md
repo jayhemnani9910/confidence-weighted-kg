@@ -33,7 +33,7 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Plain prose docstrings, no type-checker strictness.
 
 ## Gotchas
-- Labeling sheets are blind: `to_label.csv` has no scores, `scores.csv` next to it
+- Labeling sheets are blind: `to_label.csv` has no scores, `to_label.scores.csv` next to it
   does, joined by `row_id` in 30_score_crux.py. Old all-in-one sheets still score.
 - `data/to_label.csv` holds hand labels. Never overwrite it. Step 20 and
   `colab_phase0.py` both refuse to write over a sheet that has labels.
