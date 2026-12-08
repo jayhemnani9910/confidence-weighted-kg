@@ -1,6 +1,7 @@
 """Phase 0, step 1 (CPU): assemble a small passage sample to extract triples from.
 
-Pulls a handful of passages from SQuAD's validation split. Falls
+Pulls a handful of passages from SQuAD's validation split, at most PER_TITLE
+per Wikipedia article so the sample spans many topics. Falls
 back to a tiny bundled sample if `datasets` or the network is unavailable, so the
 pipeline is always runnable for a smoke test.
 
@@ -16,6 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 N_PASSAGES = 40
+# SQuAD groups contexts by article, so the first 40 are all one article (the
+# first labeled sheet was all Super Bowl 50). Cap passages per article.
+PER_TITLE = 2
 
 FALLBACK = [
     {"id": "fallback::obama",
@@ -30,17 +34,20 @@ FALLBACK = [
 ]
 
 
-def from_squad(n: int) -> list[dict]:
+def from_squad(n: int, per_title: int = PER_TITLE) -> list[dict]:
     from datasets import load_dataset
 
     ds = load_dataset("rajpurkar/squad", split="validation", streaming=True)
     passages: dict[str, str] = {}
     seen: set[str] = set()
+    taken: dict[str, int] = {}
     for ex in ds:
         ctx = ex["context"].strip()
-        if not ctx or ctx in seen:
+        title = ex.get("title", "")
+        if not ctx or ctx in seen or taken.get(title, 0) >= per_title:
             continue
         seen.add(ctx)
+        taken[title] = taken.get(title, 0) + 1
         passages[ex["id"]] = ctx
         if len(passages) >= n:
             break
