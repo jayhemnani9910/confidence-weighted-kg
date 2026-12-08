@@ -74,3 +74,11 @@ def test_both_parsers_reject_an_empty_field():
     lps = [-0.1, -0.2]
     assert [t["subject"] for t in colab.parse_and_score(pipe, lps)] == ["X"]
     assert [t.subject for t in parse_and_score(tab, lps)] == ["X"]
+
+
+def test_has_labels_sees_through_an_excel_bom_and_unknown_files(tmp_path):
+    sheet = tmp_path / "to_label.csv"
+    sheet.write_bytes("﻿label,subject\n1,x\n".encode())
+    assert colab.has_labels(sheet)
+    sheet.write_text("something,else\n1,2\n")
+    assert colab.has_labels(sheet)

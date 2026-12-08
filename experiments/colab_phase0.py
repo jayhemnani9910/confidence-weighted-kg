@@ -131,11 +131,16 @@ def incremental_pieces(tok, ids):
 
 
 def has_labels(path):
-    """True if the CSV at ``path`` exists and any row has a filled `label`."""
+    """True if the CSV at ``path`` exists and any row has a filled `label`, or it
+    exists without a `label` column we can find."""
     if not Path(path).exists():
         return False
-    with open(path, newline="") as f:
-        return any((row.get("label") or "").strip() for row in csv.DictReader(f))
+    # utf-8-sig: Excel's "CSV UTF-8" starts with a BOM that would hide the header.
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        if "label" not in (reader.fieldnames or []):
+            return True  # cannot tell, so treat it as hand work and refuse
+        return any((row.get("label") or "").strip() for row in reader)
 
 
 def main():
