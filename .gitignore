@@ -3,6 +3,8 @@ __pycache__/
 
 # Generated Phase 0 artifacts (regenerated locally / on the GPU runtime)
 data/**/*.jsonl
+data/**/*.tsv
+data/**/*.md
 data/**/*.csv
 data/**/*.json
 !data/.gitkeep
