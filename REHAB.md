@@ -14,8 +14,8 @@ CPU only. No network, no GPU, no model download. Reads the hand-labeled
 ## What success looks like
 Exits 0. Prints a 3-row table (mean_logprob, min_logprob, p_true) with AUROC,
 ECE, Brier and AURC columns, then a best signal line and a VERDICT line.
-On the hand labels in `data/to_label.csv` (gitignored, not in git, local copy
-only): 178 labeled triples, correct rate 0.89, best signal `p_true` at AUROC
+On the hand labels in `data/to_label.csv` (gitignored; committed copy in `labels/phase0_v1.csv`):
+178 labeled triples, correct rate 0.89, best signal `p_true` at AUROC
 0.856, verdict "GO". Writes `data/crux_result.json` with those same numbers.
 
 ## Test command

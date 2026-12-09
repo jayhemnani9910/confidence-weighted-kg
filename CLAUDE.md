@@ -9,7 +9,7 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Tests: `.venv/bin/python -m pytest -q` (CPU, a few seconds)
 - Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
 - Score the gate: `.venv/bin/python experiments/30_score_crux.py`
-  needs `data/to_label.csv` (hand labels, gitignored, not in git)
+  needs `data/to_label.csv` (hand labels, gitignored; committed copy: `labels/phase0_v1.csv`)
 - Lint: `uvx ruff check .` (about 20 hits, all style rules like UP045 `Optional`;
   the project keeps `typing.Optional`, leave them)
 - Types: `uvx pyright --pythonpath .venv/bin/python src experiments`
