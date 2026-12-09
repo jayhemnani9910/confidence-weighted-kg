@@ -5,7 +5,8 @@ separates correct from incorrect triples (AUROC) and how calibrated it is
 (ECE, Brier, AURC). Prints the verdict from SPEC.md:
   AUROC >= 0.70 -> GO; 0.60-0.70 -> MARGINAL; < 0.60 -> NO-GO.
 
-Output: prints a table + verdict, saves data/crux_result.json
+    python experiments/30_score_crux.py [SHEET]   (default data/to_label.csv)
+Output: prints a table + verdict, saves crux_result.json next to the sheet
 """
 
 from __future__ import annotations
@@ -102,8 +103,8 @@ def join_scores(df: pd.DataFrame, scores_path: Path) -> pd.DataFrame:
     return merged
 
 
-def main() -> None:
-    sheet = DATA / "to_label.csv"
+def main(argv: list[str] | None = None) -> None:
+    sheet = Path(argv[0]) if argv else DATA / "to_label.csv"
     if not sheet.exists():
         sys.exit(f"No labeling sheet at {sheet}. Make it with 20_make_labeling_sheet.py "
                  "(or colab_phase0.py) and fill the `label` column first.")
@@ -189,10 +190,10 @@ def main() -> None:
         # Blind sheet: the scores came from the sidecar, so it decides the verdict too.
         report["manifest"]["scores"] = scores_path.name
         report["manifest"]["scores_sha256"] = hashlib.sha256(scores_path.read_bytes()).hexdigest()
-    out = DATA / "crux_result.json"
+    out = sheet.with_name("crux_result.json")
     out.write_text(json.dumps(_finite_or_null(report), indent=2, allow_nan=False))
     print(f"saved -> {out}")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

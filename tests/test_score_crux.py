@@ -112,3 +112,18 @@ def test_result_json_has_no_nan(tmp_path, monkeypatch):
     text = (tmp_path / "crux_result.json").read_text()
     assert "NaN" not in text
     assert json.loads(text)["per_signal"]["p_true"]["brier_platt_cv"] is None
+
+
+def test_scores_sheet_given_on_command_line(tmp_path, monkeypatch):
+    run = tmp_path / "run2"
+    run.mkdir()
+    pd.DataFrame({
+        "label": ["1", "1", "0", "0"],
+        "conf_mean": [0.9, 0.8, 0.3, 0.2],
+        "conf_min": [0.7, 0.6, 0.1, 0.2],
+        "p_true": [0.99, 0.9, 0.1, 0.2],
+    }).to_csv(run / "to_label.csv", index=False)
+    monkeypatch.setattr(score_crux, "DATA", tmp_path)
+    score_crux.main([str(run / "to_label.csv")])
+    assert json.loads((run / "crux_result.json").read_text())["n"] == 4
+    assert not (tmp_path / "crux_result.json").exists()
