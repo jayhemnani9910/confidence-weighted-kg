@@ -77,13 +77,17 @@ may not be there.
 ## Evaluation
 - Primary dataset: MuSiQue-Full dev (4,834 questions, half deliberately
   unanswerable, which makes the abstention test honest). Secondary: a
-  500-question HotpotQA distractor sample.
+  500-question HotpotQA distractor sample. Conflict corpus: WikiContradict
+  (Wikipedia passages with real, human-annotated contradictions), because
+  Wikipedia QA sets have few true conflicts to test conflict entropy on.
 - Metrics: EM/F1 and supporting-paragraph F1 (accuracy); ECE plus reliability
   diagram (calibration); confidently-wrong rate at tau in {0.7, 0.8}; risk-
   coverage with AURC (selective answering). On the unanswerable half, abstaining
   counts as correct.
-- Baselines: binary edges (weight = 1); verbalized confidence (nano-graphrag's
-  native self-rating, nearly free); our logprob weights.
+- Baselines: binary edges (weight = 1); binary path existence (abstain when no
+  connected path links question to answer, no weights at all); verbalized
+  confidence (nano-graphrag's native self-rating, nearly free); our logprob
+  weights. Weighted abstention must beat path existence to count.
 - Ablations, in priority order: weighted vs binary edges; with vs without
   abstention; soft vs binary conflict handling; logprob vs P(True) vs
   sampling-consistency as the confidence source.
@@ -97,6 +101,11 @@ may not be there.
 - 7B extraction noisy on a T4: AWQ quantization; Qwen2.5-3B fallback.
 - "Crowded neighborhood" reviewer reaction: lead with the comparative
   calibration study and the conflict-entropy abstention signal.
+- MuSiQue unanswerables are built by swapping in a distractor paragraph. Triples
+  extracted from it are faithful to that paragraph, so extraction confidence
+  cannot flag them; abstention gains there may come from path existence alone.
+  Mitigation: the path-existence baseline above, and report the conflict
+  results on WikiContradict separately.
 - Compute: MuSiQue-Full dev is small; the full ablation set is ~50 GPU-hours,
   inside Kaggle's 30/week over two weeks or a Colab Pro weekend.
 
