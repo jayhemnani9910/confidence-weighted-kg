@@ -43,7 +43,8 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
   (Super Bowl 50). Treat AUROC numbers as small-sample. The next run needs ~50
   incorrect rows: ~100-120 passages, at most 3 per article (SQuAD dev has 48).
 - `data/run2/` is that run (2026-12-09, Colab T4, Qwen2.5-3B): 699 triples, 119
-  passages, 40 articles, blind sheet, being labeled.
+  passages, 40 articles, blind sheet, 74 incorrect. Labeled by an LLM judge, not
+  a human (`data/run2/LABELS.md`); say so wherever its numbers are quoted.
 - Triples from one passage are not independent. Intervals and CV folds in
   `src/metrics.py` take `groups` (passage ids); keep passing them.
 - GPU steps also save raw token streams (`data/generations.jsonl`,

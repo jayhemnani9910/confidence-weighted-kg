@@ -16,31 +16,34 @@ actually predict whether a triple is correct. The gate (from `SPEC.md`):
 - 0.60 to 0.70 -> MARGINAL
 - < 0.60 -> NO-GO, pivot the confidence source or report the negative result
 
-### Result so far (first sheet, not yet trusted)
+### Result so far
 
-Made with `experiments/colab_phase0.py` (Qwen2.5-3B-Instruct, fp16, HF
-transformers), not the vLLM path below. 178 hand-labeled triples from 40
-passages, all from one SQuAD article (Super Bowl 50); 158 correct, 20 incorrect.
+**Run 2 (2026-12-09, the current result).** Same model and script
+(`colab_phase0.py`, Qwen2.5-3B-Instruct on a Colab T4), new sample: 699 triples
+from 119 passages across 40 SQuAD articles, blind sheet. 625 correct, 74
+incorrect. **Labels are from an LLM judge, not a human**: Claude Opus 5.5 judged
+each triple against its passage on the blind sheet, without seeing any score
+(rule and raw labels kept in `data/run2/`). A human spot-check of the 0s would
+make this stronger.
 
-| signal | AUROC | 95% CI (by passage) |
-|---|---|---|
-| mean token logprob | 0.582 | 0.42 to 0.78 |
-| min token logprob | 0.521 | 0.38 to 0.70 |
-| P(True) | 0.856 | 0.75 to 0.93 |
+| signal | AUROC | 95% CI (by passage) | gate |
+|---|---|---|---|
+| mean token logprob | 0.675 | 0.60 to 0.75 | MARGINAL |
+| min token logprob | 0.677 | 0.60 to 0.75 | MARGINAL |
+| P(True) | 0.738 | 0.66 to 0.80 | GO |
 
-- P(True) beats mean logprob by +0.27 (paired CI +0.04 to +0.44).
-- A free baseline, "object text appears in the passage", scores AUROC 0.640
-  [0.50, 0.80], above both logprob signals.
-- The extraction logprobs are "not shown", not "failed": their intervals still
-  reach 0.70. 20 incorrect rows is too few to tell.
-- Raw P(True) is badly calibrated (ECE 0.39); after Platt scaling its Brier is
-  0.085 against 0.100 for always guessing the base rate. The logprobs, calibrated,
-  do no better than that guess.
-- The labels were made with the scores visible on the sheet. New sheets are
-  blind (step 3).
+- The extraction logprobs now carry a real signal (lower bound 0.60) but sit just
+  under the 0.70 GO line; P(True) is only slightly better (+0.06, paired CI
+  -0.05 to +0.15, includes 0).
+- The free "object text appears in the passage" baseline scores 0.500: no signal.
+- After Platt scaling, Brier is 0.089 (P(True)) and 0.092 (logprobs) against
+  0.095 for always guessing the base rate: small gains.
 
-Next: a larger run across many articles (step 1 now takes ~100 passages, at most
-3 per article) aiming for ~50 incorrect rows.
+**Run 1 (first sheet, superseded).** 178 hand-labeled triples, all from one
+article (Super Bowl 50), 20 incorrect, labeled with scores visible. P(True)
+0.856 [0.75, 0.93], mean logprob 0.582 [0.42, 0.78], min logprob 0.521
+[0.38, 0.70]. Run 2's larger, more varied sample pulled P(True) down and the
+logprobs up; run 1's gap between them did not hold.
 
 ### Run flow
 
