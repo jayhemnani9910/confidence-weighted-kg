@@ -8,7 +8,9 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Setup: `uv venv .venv && uv pip install -r requirements.txt`
 - Tests: `.venv/bin/python -m pytest -q` (CPU, a few seconds)
 - Self-test (no GPU): `.venv/bin/python -m src.extract` -> "OK: parsed 2 triples"
-- Score the gate: `.venv/bin/python experiments/30_score_crux.py`
+- Label in the browser: `.venv/bin/python experiments/25_label_sheet.py SHEET`
+  (127.0.0.1:8765, keys 1/0, saves every key; only the label column changes)
+- Score the gate: `.venv/bin/python experiments/30_score_crux.py [SHEET]`
   needs `data/to_label.csv` (hand labels, gitignored; committed copy: `labels/phase0_v1.csv`)
 - Lint: `uvx ruff check .` (about 20 hits, all style rules like UP045 `Optional`;
   the project keeps `typing.Optional`, leave them)
@@ -20,7 +22,7 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - `src/confidence.py` logprobs -> [0,1] confidence, token-span alignment
 - `src/metrics.py` AUROC, ECE, Brier, AURC, `crux_report` gate
 - `src/extract.py` vLLM extraction (tab-separated triples) + P(True)
-- `experiments/NN_*.py` pipeline steps in order 00, 10, 20, 30
+- `experiments/NN_*.py` pipeline steps in order 00, 10, 20, 25 (labeling page), 30
 - `experiments/colab_phase0.py` self-contained HF transformers version (pipe-separated,
   Qwen2.5-3B). This is what produced the current labeled data, not `src/extract.py`.
 - `tests/` pytest: metrics, confidence, parser, colab parity, scoring script
@@ -40,6 +42,8 @@ go/no-go AUROC gate) is built. Design and later phases: `SPEC.md`. Solo project.
 - Current labels: 178 rows, 20 negatives, all passages from one SQuAD article
   (Super Bowl 50). Treat AUROC numbers as small-sample. The next run needs ~50
   incorrect rows: ~100-120 passages, at most 3 per article (SQuAD dev has 48).
+- `data/run2/` is that run (2026-12-09, Colab T4, Qwen2.5-3B): 699 triples, 119
+  passages, 40 articles, blind sheet, being labeled.
 - Triples from one passage are not independent. Intervals and CV folds in
   `src/metrics.py` take `groups` (passage ids); keep passing them.
 - GPU steps also save raw token streams (`data/generations.jsonl`,

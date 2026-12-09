@@ -66,12 +66,17 @@ Next: a larger run across many articles (step 1 now takes ~100 passages, at most
    `data/to_label.scores.csv` and are joined back by `row_id` at scoring time; a scores
    file from another run is refused. To relabel an old sheet that showed the
    scores: `python experiments/20_make_labeling_sheet.py --blind OLD.csv OUT_DIR`.
-4. Human: open `data/to_label.csv`, fill the `label` column with `1` (triple is
-   correct per its passage) or `0` (incorrect) until about 50 rows are `0`
-   (about 450 rows at the ~89% correct rate seen so far), save.
-5. CPU, local: score the gate.
+4. Human: label each triple `1` (correct per its passage) or `0` (incorrect)
+   until about 50 rows are `0` (about 450 rows at the ~89% correct rate seen so
+   far). In the browser, one triple at a time, keys 1 / 0, saved on every key:
    ```
-   python experiments/30_score_crux.py
+   python experiments/25_label_sheet.py data/to_label.csv   # open http://127.0.0.1:8765
+   ```
+   Or fill the `label` column in a spreadsheet.
+5. CPU, local: score the gate (default sheet `data/to_label.csv`; the result is
+   saved as `crux_result.json` next to the sheet).
+   ```
+   python experiments/30_score_crux.py [SHEET]
    ```
 
 Each signal gets its own gate and a 95% bootstrap interval on its AUROC
